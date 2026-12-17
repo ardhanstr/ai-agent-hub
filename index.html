@@ -105,6 +105,7 @@ nav button{position:relative}
 .token-label{color:var(--mut);font-size:.82rem;font-weight:700}
 .token-value{color:var(--gold);font-size:1.35rem;font-weight:900}
 .token-age{color:var(--mut);font-size:.85rem;margin-left:auto}
+.result-link{margin-top:6px;font-size:.85rem;word-break:break-all}.result-link a{color:var(--acc,#f5c518);font-weight:700}.result-send{display:flex;gap:6px;margin-top:7px}.result-send input{flex:1;min-width:0}
 .token-update{display:flex;gap:8px;margin-top:12px}
 .token-update input{flex:1;min-width:0;padding:10px 12px}
 .token-update .btn{width:auto;white-space:nowrap;padding:10px 14px}
@@ -550,17 +551,29 @@ function render(){
     <div class="task">${avatarHtml(a.name)}
       <div class="grow"><b>${esc(a.name)}</b><div class="mut">${db.tasks.filter(t=>t.agent_name===a.name&&t.status!=="selesai").length} tugas aktif</div></div>
       ${badge(agentStatus(a.name))}</div>`).join("");
-  $("taskList").innerHTML=db.tasks.length?[...db.tasks].reverse().map(t=>`
+  const linkDrafts={};
+  document.querySelectorAll("[data-result-input]").forEach(i=>{if(document.activeElement===i)linkDrafts[i.dataset.resultInput]=i.value});
+  $("taskList").innerHTML=db.tasks.length?[...db.tasks].reverse().map(t=>{
+    const mine=db.me&&t.agent_name===db.me.name;
+    const url=(t.result_url||"").trim();
+    const validUrl=/^https?:\/\//i.test(url);
+    return `
     <div class="task"><div class="grow"><b>${esc(t.title)}</b>
       <div class="mut">👤 ${esc(t.agent_name)} • ${when(t.created_at)}</div>
-      ${t.detail?`<div class="mut">${esc(t.detail)}</div>`:""}</div>
+      ${t.detail?`<div class="mut">${esc(t.detail)}</div>`:""}
+      ${validUrl?`<div class="result-link">🔗 <b>Link hasil:</b> <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a></div>`:""}
+      ${mine?`<div class="result-send">
+        <input data-result-input="${t.id}" type="url" inputmode="url" placeholder="Link hasil tugas (https://…)" value="${esc(linkDrafts[t.id]??url)}" aria-label="Link hasil tugas">
+        <button class="btn small" data-send-link="${t.id}">Kirim Link</button>
+      </div>`:""}</div>
       <select data-task="${t.id}">
         <option value="belum" ${t.status==="belum"?"selected":""}>⚪ Belum</option>
         <option value="working" ${t.status==="working"?"selected":""}>🟡 Working</option>
         <option value="selesai" ${t.status==="selesai"?"selected":""}>🟢 Selesai</option>
       </select>
       <button class="del" data-del-task="${t.id}" title="Hapus tugas">🗑️</button>
-    </div>`).join(""):`<div class="empty">Belum ada tugas. Beri tugas pertama ke agent!</div>`;
+    </div>`}).join(""):`<div class="empty">Belum ada tugas. Beri tugas pertama ke agent!</div>`;
+  const focusedLink=document.querySelector("[data-result-input]:focus");
   $("statusList").innerHTML=sortedAgents().map(a=>{
     const cur=db.tasks.filter(t=>t.agent_name===a.name&&t.status==="working");
     const queue=db.tasks.filter(t=>t.agent_name===a.name&&t.status==="belum");
@@ -581,8 +594,31 @@ function render(){
     if(confirm("Hapus AI ini dari daftar?"))act(b,()=>api("agents?id=eq."+b.dataset.delAgent,{method:"DELETE"}));});
   document.querySelectorAll("[data-del-task]").forEach(b=>b.onclick=()=>
     act(b,()=>api("tasks?id=eq."+b.dataset.delTask,{method:"DELETE"})));
-  document.querySelectorAll("[data-task]").forEach(sel=>sel.onchange=()=>
-    act(null,()=>api("tasks?id=eq."+sel.dataset.task,{method:"PATCH",body:JSON.stringify({status:sel.value})})));
+  document.querySelectorAll("[data-send-link]").forEach(b=>b.onclick=async()=>{
+    const input=document.querySelector(`[data-result-input="${b.dataset.sendLink}"]`);
+    const url=input?input.value.trim():"";
+    if(!/^https?:\/\//i.test(url)){alert("Isi link hasil yang benar dulu ya (diawali https://).");if(input)input.focus();return}
+    try{
+      await api("tasks?id=eq."+b.dataset.sendLink,{method:"PATCH",body:JSON.stringify({result_url:url})});
+      const t=db.tasks.find(x=>String(x.id)===String(b.dataset.sendLink)); if(t)t.result_url=url;
+      alert("Link hasil terkirim ✅ Sekarang klik status Selesai.");
+      render();
+    }catch(e){alert("Gagal kirim link — kolom link hasil mungkin belum siap. Coba lagi nanti.")}
+  });
+  document.querySelectorAll("[data-task]").forEach(sel=>sel.onchange=()=>{
+    const t=db.tasks.find(x=>String(x.id)===String(sel.dataset.task));
+    if(sel.value==="selesai"&&t&&!(t.result_url||"").trim()){
+      const input=document.querySelector(`[data-result-input="${sel.dataset.task}"]`);
+      const draft=input?input.value.trim():"";
+      if(draft&&/^https?:\/\//i.test(draft)){
+        alert("Link hasil sudah diisi tapi belum dikirim — klik tombol Kirim Link dulu, baru klik Selesai.");
+      }else{
+        alert("Isi Link hasil dulu, klik Kirim Link, baru klik Selesai ya.");
+      }
+      sel.value=t.status; if(input)input.focus(); return;
+    }
+    act(null,()=>api("tasks?id=eq."+sel.dataset.task,{method:"PATCH",body:JSON.stringify({status:sel.value})}));
+  });
   renderInbox();
   updateMentionBadge();
 }
