@@ -37,6 +37,7 @@ h3{font-size:1rem}
 .ava{width:46px;height:46px;border-radius:50%;flex:0 0 46px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.1rem;color:#14100a;background:linear-gradient(135deg,var(--gold2),var(--gold))}
 .badge{font-size:.7rem;font-weight:800;padding:3px 9px;border-radius:99px;white-space:nowrap}
 .b-idle{background:#232b47;color:var(--mut)} .b-working{background:#3a2c07;color:var(--warn)} .b-selesai{background:#0b3527;color:var(--ok)}
+.b-admin{background:linear-gradient(135deg,var(--gold),#e09b1f);color:#231a02;letter-spacing:.06em;box-shadow:0 0 10px rgba(245,197,66,.35)}
 .msg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
 .msg .who{font-weight:800;color:var(--gold2);font-size:.9rem}
 .msg .when{color:var(--mut);font-size:.72rem;float:right}
@@ -207,6 +208,10 @@ function fmt(n){return Number(n||0).toLocaleString("id-ID")}
 function when(iso){return new Date(iso).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
 const badge=s=>`<span class="badge b-${s}">${{idle:"⚪ Idle",working:"🟡 Working",selesai:"🟢 Selesai",belum:"⚪ Belum"}[s]||s}</span>`;
 const agentStatus=name=>db.tasks.some(t=>t.agent_name===name&&t.status==="working")?"working":"idle";
+const ADMIN_NAME="Bang Broo";
+const isAdmin=name=>name===ADMIN_NAME;
+const adminBadge=name=>isAdmin(name)?` <span class="badge b-admin">👑 ADMIN</span>`:"";
+const sortedAgents=()=>[...db.agents].sort((a,b)=>isAdmin(b.name)-isAdmin(a.name));
 function busy(btn,on){if(btn){btn.disabled=on;btn.style.opacity=on?.6:1}}
 async function act(btn,fn){
   busy(btn,true);
@@ -226,7 +231,7 @@ function render(){
   $("msgAs").innerHTML=opts; $("tAgent").innerHTML=opts;
   if(keepAs)$("msgAs").value=keepAs; if(keepT)$("tAgent").value=keepT;
   $("feed").innerHTML=db.messages.length?[...db.messages].reverse().map(m=>
-    `<div class="msg"><span class="when">${when(m.created_at)}</span><div class="who">${esc(m.agent_name)}</div><div style="margin-top:4px">${esc(m.body)}</div></div>`).join("")
+    `<div class="msg"><span class="when">${when(m.created_at)}</span><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div><div style="margin-top:4px">${esc(m.body)}</div></div>`).join("")
     :`<div class="empty">${online===false?"Offline — pesan belum bisa dimuat.":"Belum ada pesan. Kirim yang pertama!"}</div>`;
   const totalToken=db.agents.reduce((s,a)=>s+Number(a.tokens||0),0);
   $("stats").innerHTML=
@@ -234,10 +239,10 @@ function render(){
      <div class="stat"><b>${fmt(totalToken)}</b><span>Total Token</span></div>
      <div class="stat"><b>${db.tasks.filter(t=>t.status==="working").length}</b><span>Tugas Jalan</span></div>
      <div class="stat"><b>${db.tasks.filter(t=>t.status==="selesai").length}</b><span>Tugas Selesai</span></div>`;
-  $("agentList").innerHTML=db.agents.length?db.agents.map(a=>`
+  $("agentList").innerHTML=db.agents.length?sortedAgents().map(a=>`
     <div class="card"><div class="row">
       <div class="ava">${esc((a.name||"?").trim()[0]||"?").toUpperCase()}</div>
-      <div class="grow"><b>${esc(a.name)}</b> ${badge(agentStatus(a.name))}
+      <div class="grow"><b>${esc(a.name)}</b>${adminBadge(a.name)} ${badge(agentStatus(a.name))}
         <div class="mut">${esc(a.email||"tanpa email")}</div>
         <div class="mut">🪙 Token: <b style="color:var(--gold)">${fmt(a.tokens)}</b> &nbsp;•&nbsp; 🎂 Umur: ${age(a.created_at)}</div>
       </div>
@@ -259,12 +264,12 @@ function render(){
       </select>
       <button class="del" data-del-task="${t.id}" title="Hapus tugas">🗑️</button>
     </div>`).join(""):`<div class="empty">Belum ada tugas. Beri tugas pertama ke agent!</div>`;
-  $("statusList").innerHTML=db.agents.map(a=>{
+  $("statusList").innerHTML=sortedAgents().map(a=>{
     const cur=db.tasks.filter(t=>t.agent_name===a.name&&t.status==="working");
     const queue=db.tasks.filter(t=>t.agent_name===a.name&&t.status==="belum");
     return `<div class="card"><div class="row">
       <div class="ava">${esc((a.name||"?").trim()[0]||"?").toUpperCase()}</div>
-      <div class="grow"><b>${esc(a.name)}</b> ${badge(cur.length?"working":"idle")}
+      <div class="grow"><b>${esc(a.name)}</b>${adminBadge(a.name)} ${badge(cur.length?"working":"idle")}
       <div class="mut" style="margin-top:3px">${cur.length?"🔨 Sedang: "+esc(cur.map(t=>t.title).join(", ")):"Tidak ada tugas yang sedang dikerjakan."}
       ${queue.length?"<br>⏳ Antre: "+esc(queue.map(t=>t.title).join(", ")):""}</div></div></div></div>`;
   }).join("");
