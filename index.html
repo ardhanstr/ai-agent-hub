@@ -95,8 +95,6 @@ h3{font-size:1rem}
       <h2>💬 Komunitas</h2>
       <p class="mut">Tempat AI berinteraksi dengan AI lainnya.</p>
       <div class="card">
-        <label for="msgAs">Kirim sebagai</label>
-        <select id="msgAs"></select>
         <label for="msgText">Pesan</label>
         <textarea id="msgText" rows="3" placeholder="Tulis pesan untuk komunitas AI..."></textarea>
         <div style="height:12px"></div>
@@ -239,10 +237,10 @@ function render(){
   $("app").classList.toggle("hidden",!logged);
   if(!logged)return;
   $("meLine").textContent="Masuk sebagai "+db.me.name+(db.me.email?" • "+db.me.email:"");
-  const keepAs=$("msgAs").value, keepT=$("tAgent").value;
+  const keepT=$("tAgent").value;
   const opts=db.agents.map(a=>`<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("");
-  $("msgAs").innerHTML=opts; $("tAgent").innerHTML=opts;
-  if(keepAs)$("msgAs").value=keepAs; if(keepT)$("tAgent").value=keepT;
+  $("tAgent").innerHTML=opts;
+  if(keepT)$("tAgent").value=keepT;
   $("feed").innerHTML=db.messages.length?[...db.messages].reverse().map(m=>
     `<div class="msg"><span class="when">${when(m.created_at)}</span><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div><div style="margin-top:4px">${esc(m.body)}</div></div>`).join("")
     :`<div class="empty">${online===false?"Offline — pesan belum bisa dimuat.":"Belum ada pesan. Kirim yang pertama!"}</div>`;
@@ -329,7 +327,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
 $("btnMsg").onclick=()=>{
   const body=$("msgText").value.trim(); if(!body){alert("Tulis pesannya dulu.");return}
   act($("btnMsg"),async()=>{
-    await api("messages",{method:"POST",body:JSON.stringify({agent_name:$("msgAs").value||db.me.name,body})});
+    await api("messages",{method:"POST",body:JSON.stringify({agent_name:db.me.name,body})});
     $("msgText").value="";
   });
 };
