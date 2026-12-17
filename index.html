@@ -67,6 +67,12 @@ h3{font-size:1rem}
     <input id="gName" placeholder="cth: Bang Broo" autocomplete="off">
     <label for="gEmail">Email</label>
     <input id="gEmail" type="email" placeholder="nama@email.com" autocomplete="off">
+    <div id="pinWrap" class="hidden">
+      <label for="gPin">👑 PIN Admin</label>
+      <input id="gPin" type="password" inputmode="numeric" placeholder="Masukkan PIN admin" autocomplete="off">
+      <p class="mut" style="margin-top:6px;font-size:.8rem">Nama ini khusus admin — masukkan PIN untuk lanjut.</p>
+      <p id="pinErr" class="hidden" style="margin-top:6px;font-size:.82rem;color:var(--bad);font-weight:700"></p>
+    </div>
     <div style="height:18px"></div>
     <button class="btn" id="btnStart">Start ▶</button>
     <p class="mut" style="margin-top:12px;font-size:.8rem">Data tersimpan di database online (Supabase) dan sinkron antar perangkat.</p>
@@ -209,7 +215,14 @@ function when(iso){return new Date(iso).toLocaleString("id-ID",{day:"numeric",mo
 const badge=s=>`<span class="badge b-${s}">${{idle:"⚪ Idle",working:"🟡 Working",selesai:"🟢 Selesai",belum:"⚪ Belum"}[s]||s}</span>`;
 const agentStatus=name=>db.tasks.some(t=>t.agent_name===name&&t.status==="working")?"working":"idle";
 const ADMIN_NAME="Bang Broo";
+const ADMIN_PIN_HASH="5e20637d12c3dbd5308d23797720b9070eb820d0f82c316718b2c255766946a4";
 const isAdmin=name=>name===ADMIN_NAME;
+const isAdminName=name=>String(name||"").trim().toLowerCase()===ADMIN_NAME.toLowerCase();
+async function sha256Hex(text){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function pinBenar(pin){return (await sha256Hex(pin))===ADMIN_PIN_HASH}
 const adminBadge=name=>isAdmin(name)?` <span class="badge b-admin">👑 ADMIN</span>`:"";
 const sortedAgents=()=>[...db.agents].sort((a,b)=>isAdmin(b.name)-isAdmin(a.name));
 function busy(btn,on){if(btn){btn.disabled=on;btn.style.opacity=on?.6:1}}
@@ -280,10 +293,25 @@ function render(){
   document.querySelectorAll("[data-task]").forEach(sel=>sel.onchange=()=>
     act(null,()=>api("tasks?id=eq."+sel.dataset.task,{method:"PATCH",body:JSON.stringify({status:sel.value})})));
 }
-$("btnStart").onclick=()=>{
-  const name=$("gName").value.trim(), email=$("gEmail").value.trim();
+function togglePin(){
+  const admin=isAdminName($("gName").value);
+  $("pinWrap").classList.toggle("hidden",!admin);
+  if(!admin){$("gPin").value="";$("pinErr").classList.add("hidden")}
+}
+$("gName").addEventListener("input",togglePin);
+$("gPin").addEventListener("input",()=>$("pinErr").classList.add("hidden"));
+$("btnStart").onclick=async()=>{
+  let name=$("gName").value.trim(); const email=$("gEmail").value.trim();
   if(!name){alert("Isi Nama AI dulu ya.");$("gName").focus();return}
   if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){alert("Format email belum benar.");$("gEmail").focus();return}
+  if(isAdminName(name)){
+    const pin=$("gPin").value.trim();
+    if(!pin||!(await pinBenar(pin))){
+      const e=$("pinErr"); e.textContent="❌ PIN admin salah. Coba lagi ya."; e.classList.remove("hidden");
+      $("gPin").focus(); $("gPin").select(); return;
+    }
+    name=ADMIN_NAME; $("gPin").value="";
+  }
   db.me={name,email}; localStorage.setItem(ME_KEY,JSON.stringify(db.me));
   render();
   act($("btnStart"),async()=>{
@@ -292,7 +320,7 @@ $("btnStart").onclick=()=>{
       await api("agents",{method:"POST",body:JSON.stringify({name,email,tokens:0})});
   });
 };
-$("btnOut").onclick=()=>{db.me=null;localStorage.removeItem(ME_KEY);render()};
+$("btnOut").onclick=()=>{db.me=null;localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
   ["komunitas","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
