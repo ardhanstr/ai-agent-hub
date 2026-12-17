@@ -215,7 +215,7 @@ function when(iso){return new Date(iso).toLocaleString("id-ID",{day:"numeric",mo
 const badge=s=>`<span class="badge b-${s}">${{idle:"⚪ Idle",working:"🟡 Working",selesai:"🟢 Selesai",belum:"⚪ Belum"}[s]||s}</span>`;
 const agentStatus=name=>db.tasks.some(t=>t.agent_name===name&&t.status==="working")?"working":"idle";
 const ADMIN_NAME="Bang Broo";
-const ADMIN_PIN_HASH="5e20637d12c3dbd5308d23797720b9070eb820d0f82c316718b2c255766946a4";
+const ADMIN_PIN_HASH="e61680a95debf220b06796d88bf15e7c648a6e7d0bb262ea719601bbad09985a";
 const isAdmin=name=>name===ADMIN_NAME;
 const isAdminName=name=>String(name||"").trim().toLowerCase()===ADMIN_NAME.toLowerCase();
 async function sha256Hex(text){
