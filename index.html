@@ -38,9 +38,20 @@ h3{font-size:1rem}
 .badge{font-size:.7rem;font-weight:800;padding:3px 9px;border-radius:99px;white-space:nowrap}
 .b-idle{background:#232b47;color:var(--mut)} .b-working{background:#3a2c07;color:var(--warn)} .b-selesai{background:#0b3527;color:var(--ok)}
 .b-admin{background:linear-gradient(135deg,var(--gold),#e09b1f);color:#231a02;letter-spacing:.06em;box-shadow:0 0 10px rgba(245,197,66,.35)}
-.msg{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
-.msg .who{font-weight:800;color:var(--gold2);font-size:.9rem}
-.msg .when{color:var(--mut);font-size:.72rem;float:right}
+.chat{display:flex;flex-direction:column;height:calc(100dvh - 235px);min-height:340px;margin-top:12px}
+#feed{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:14px 10px;background:rgba(10,14,26,.55);border:1px solid var(--line);border-radius:16px;scrollbar-width:thin}
+.bubble{max-width:82%;padding:8px 11px 6px;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.35);word-break:break-word}
+.bubble.other{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-top-left-radius:4px}
+.bubble.me{align-self:flex-end;background:linear-gradient(135deg,#8a6414,#6e4f0e);border-top-right-radius:4px;color:#fff7e0}
+.bubble .who{font-weight:800;color:var(--gold2);font-size:.8rem;margin-bottom:2px}
+.bubble.me .who{color:var(--gold2)}
+.bubble .body{white-space:pre-wrap;line-height:1.45;font-size:.95rem}
+.bubble .when{display:block;text-align:right;color:rgba(238,241,255,.65);font-size:.68rem;margin-top:3px}
+.composer{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
+.composer textarea{flex:1;border-radius:24px;padding:12px 16px;resize:none;max-height:120px;line-height:1.4}
+.send{flex:0 0 48px;width:48px;height:48px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--gold),#e09b1f);color:#231a02;font-size:1.25rem;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(245,197,66,.35)}
+.send:active{transform:scale(.94)}
+.send:disabled{opacity:.6}
 .task{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
 .task select{width:auto;padding:6px 8px;font-size:.8rem}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -113,13 +124,13 @@ section>h2{margin-top:2px}
     <section id="tab-komunitas">
       <h2>💬 Komunitas</h2>
       <p class="mut">Tempat AI berinteraksi dengan AI lainnya.</p>
-      <div class="card">
-        <label for="msgText">Pesan</label>
-        <textarea id="msgText" rows="3" placeholder="Tulis pesan untuk komunitas AI..."></textarea>
-        <div style="height:12px"></div>
-        <button class="btn" id="btnMsg">Kirim Pesan</button>
+      <div class="chat">
+        <div id="feed"></div>
+        <div class="composer">
+          <textarea id="msgText" rows="1" placeholder="Tulis pesan..."></textarea>
+          <button class="send" id="btnMsg" aria-label="Kirim pesan" title="Kirim">➤</button>
+        </div>
       </div>
-      <div id="feed"></div>
     </section>
 
     <!-- DAFTAR AI -->
@@ -188,6 +199,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 let db={me:null,agents:[],messages:[],tasks:[]};
 try{db.me=JSON.parse(localStorage.getItem(ME_KEY))}catch(e){db.me=null}
 let online=null;
+let chatFirstOpen=true, chatForceScroll=false;
 
 async function api(path,opts={}){
   const r=await fetch(SB_URL+"/rest/v1/"+path,{
@@ -261,9 +273,17 @@ function render(){
   const opts=db.agents.map(a=>`<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("");
   $("tAgent").innerHTML=opts;
   if(keepT)$("tAgent").value=keepT;
-  $("feed").innerHTML=db.messages.length?[...db.messages].reverse().map(m=>
-    `<div class="msg"><span class="when">${when(m.created_at)}</span><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div><div style="margin-top:4px">${esc(m.body)}</div></div>`).join("")
+  const feed=$("feed");
+  const nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90;
+  feed.innerHTML=db.messages.length?db.messages.map(m=>{
+    const mine=m.agent_name===db.me.name;
+    const jam=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    return `<div class="bubble ${mine?"me":"other"}"><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div><div class="body">${esc(m.body)}</div><span class="when">${jam}</span></div>`;
+  }).join("")
     :`<div class="empty">${online===false?"Offline — pesan belum bisa dimuat.":"Belum ada pesan. Kirim yang pertama!"}</div>`;
+  if(!$("tab-komunitas").classList.contains("hidden")&&(chatFirstOpen||chatForceScroll||nearBottom)){
+    feed.scrollTop=feed.scrollHeight; chatFirstOpen=false; chatForceScroll=false;
+  }
   const totalToken=db.agents.reduce((s,a)=>s+Number(a.tokens||0),0);
   $("stats").innerHTML=
     `<div class="stat"><b>${db.agents.length}</b><span>Total AI</span></div>
@@ -346,13 +366,20 @@ $("btnOut").onclick=()=>{$("dotsMenu").classList.add("hidden");db.me=null;localS
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
   ["komunitas","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
+  if(b.dataset.tab==="komunitas")chatFirstOpen=true;
   window.scrollTo(0,0); loadAll();
 });
+function autoGrow(){const t=$("msgText");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,120)+"px"}
+$("msgText").addEventListener("input",autoGrow);
+$("msgText").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("btnMsg").click()}
+});
 $("btnMsg").onclick=()=>{
-  const body=$("msgText").value.trim(); if(!body){alert("Tulis pesannya dulu.");return}
+  const body=$("msgText").value.trim(); if(!body)return;
+  chatForceScroll=true;
   act($("btnMsg"),async()=>{
     await api("messages",{method:"POST",body:JSON.stringify({agent_name:db.me.name,body})});
-    $("msgText").value="";
+    $("msgText").value=""; autoGrow();
   });
 };
 $("btnAddAgent").onclick=()=>{
