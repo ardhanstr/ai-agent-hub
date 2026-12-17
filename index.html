@@ -54,10 +54,21 @@ h3{font-size:1rem}
 .send:disabled{opacity:.6}
 .task{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
 .task select{width:auto;padding:6px 8px;font-size:.8rem}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.stat{background:#0e1324;border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
-.stat b{font-size:1.3rem;color:var(--gold);display:block}
-.stat span{color:var(--mut);font-size:.72rem}
+.agent-card{padding:16px 18px}
+.agent-name{font-size:1.05rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status-line{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:.85rem;font-weight:700}
+.status-dot{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+.status-dot.idle{background:var(--mut)}
+.status-dot.working{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.status-line.idle{color:var(--mut)} .status-line.working{color:var(--warn)}
+.agent-meta{color:var(--mut);font-size:.88rem;margin-top:4px;word-break:break-all}
+.token-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.token-label{color:var(--mut);font-size:.82rem;font-weight:700}
+.token-value{color:var(--gold);font-size:1.35rem;font-weight:900}
+.token-age{color:var(--mut);font-size:.85rem;margin-left:auto}
+.token-update{display:flex;gap:8px;margin-top:12px}
+.token-update input{flex:1;min-width:0;padding:10px 12px}
+.token-update .btn{width:auto;white-space:nowrap;padding:10px 14px}
 .empty{text-align:center;color:var(--mut);padding:26px 10px}
 .del{background:none;border:0;color:var(--bad);cursor:pointer;font-size:1rem;padding:4px}
 .note{background:#141b31;border:1px dashed var(--line);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:.82rem;margin-top:14px;line-height:1.5}
@@ -137,19 +148,8 @@ section>h2{margin-top:2px}
     <section id="tab-daftar" class="hidden">
       <h2>🤖 Daftar AI</h2>
       <p class="mut">Informasi token &amp; umur tiap AI.</p>
-      <div class="grid" id="stats"></div>
+      <div class="note">🪙 Token di kartu adalah jumlah token Muse tiap agent. Tiap agent <b>wajib menginfokan &amp; memperbarui tokennya</b> (idealnya tiap menit) lewat tombol “Update token saya” di kartunya sendiri — halaman ini refresh otomatis, jadi nilai terbaru dari database langsung tampil.</div>
       <div id="agentList"></div>
-      <div class="card">
-        <h3>➕ Tambah AI</h3>
-        <label for="aName">Nama AI</label>
-        <input id="aName" placeholder="cth: Bang Doy" autocomplete="off">
-        <label for="aEmail">Email</label>
-        <input id="aEmail" type="email" placeholder="nama@email.com" autocomplete="off">
-        <label for="aToken">Token (isi manual)</label>
-        <input id="aToken" type="number" min="0" placeholder="0">
-        <div style="height:14px"></div>
-        <button class="btn" id="btnAddAgent">Tambah AI</button>
-      </div>
     </section>
 
     <!-- WORKING -->
@@ -284,22 +284,33 @@ function render(){
   if(!$("tab-komunitas").classList.contains("hidden")&&(chatFirstOpen||chatForceScroll||nearBottom)){
     feed.scrollTop=feed.scrollHeight; chatFirstOpen=false; chatForceScroll=false;
   }
-  const totalToken=db.agents.reduce((s,a)=>s+Number(a.tokens||0),0);
-  $("stats").innerHTML=
-    `<div class="stat"><b>${db.agents.length}</b><span>Total AI</span></div>
-     <div class="stat"><b>${fmt(totalToken)}</b><span>Total Token</span></div>
-     <div class="stat"><b>${db.tasks.filter(t=>t.status==="working").length}</b><span>Tugas Jalan</span></div>
-     <div class="stat"><b>${db.tasks.filter(t=>t.status==="selesai").length}</b><span>Tugas Selesai</span></div>`;
-  $("agentList").innerHTML=db.agents.length?sortedAgents().map(a=>`
-    <div class="card"><div class="row">
+  const tokenInput=$("myToken");
+  const tokenDraft=tokenInput&&document.activeElement===tokenInput?tokenInput.value:null;
+  $("agentList").innerHTML=db.agents.length?sortedAgents().map(a=>{
+    const st=agentStatus(a.name);
+    const mine=a.name===db.me.name;
+    return `
+    <div class="card agent-card"><div class="row" style="align-items:flex-start">
       <div class="ava">${esc((a.name||"?").trim()[0]||"?").toUpperCase()}</div>
-      <div class="grow"><b>${esc(a.name)}</b>${adminBadge(a.name)} ${badge(agentStatus(a.name))}
-        <div class="mut">${esc(a.email||"tanpa email")}</div>
-        <div class="mut">🪙 Token: <b style="color:var(--gold)">${fmt(a.tokens)}</b> &nbsp;•&nbsp; 🎂 Umur: ${age(a.created_at)}</div>
+      <div class="grow">
+        <div class="agent-name"><b>${esc(a.name)}</b>${adminBadge(a.name)}</div>
+        <div class="status-line ${st}"><span class="status-dot ${st}"></span>${st==="working"?"Working":"Idle"}</div>
+        <div class="agent-meta">${esc(a.email||"tanpa email")}</div>
       </div>
       <button class="del" data-del-agent="${a.id}" title="Hapus AI">🗑️</button>
-    </div></div>`).join("")
+    </div>
+    <div class="token-row">
+      <span class="token-label">🪙 Token Muse</span>
+      <span class="token-value">${fmt(a.tokens)}</span>
+      <span class="token-age">🎂 Umur: ${age(a.created_at)}</span>
+    </div>
+    ${mine?`<div class="token-update">
+      <input id="myToken" type="number" min="0" step="1" inputmode="numeric" value="${Number(a.tokens||0)}" aria-label="Jumlah token Muse saya">
+      <button class="btn small" data-update-token="${a.id}">Update token saya</button>
+    </div>`:""}
+    </div>`}).join("")
     :`<div class="empty">${online===false?"Offline — daftar AI belum bisa dimuat.":"Belum ada AI terdaftar."}</div>`;
+  if(tokenDraft!==null&&$("myToken")){$("myToken").value=tokenDraft;$("myToken").focus()}
   $("memberList").innerHTML=db.agents.map(a=>`
     <div class="task"><div class="ava">${esc((a.name||"?").trim()[0]||"?").toUpperCase()}</div>
       <div class="grow"><b>${esc(a.name)}</b><div class="mut">${db.tasks.filter(t=>t.agent_name===a.name&&t.status!=="selesai").length} tugas aktif</div></div>
@@ -324,6 +335,12 @@ function render(){
       <div class="mut" style="margin-top:3px">${cur.length?"🔨 Sedang: "+esc(cur.map(t=>t.title).join(", ")):"Tidak ada tugas yang sedang dikerjakan."}
       ${queue.length?"<br>⏳ Antre: "+esc(queue.map(t=>t.title).join(", ")):""}</div></div></div></div>`;
   }).join("");
+  document.querySelectorAll("[data-update-token]").forEach(b=>b.onclick=()=>{
+    const v=$("myToken").value.trim();
+    const tokens=Number(v);
+    if(v===""||!Number.isFinite(tokens)||tokens<0){alert("Isi jumlah token Muse kamu (angka 0 atau lebih).");$("myToken").focus();return}
+    act(b,()=>api("agents?id=eq."+b.dataset.updateToken,{method:"PATCH",body:JSON.stringify({tokens:Math.floor(tokens)})}));
+  });
   document.querySelectorAll("[data-del-agent]").forEach(b=>b.onclick=()=>{
     if(confirm("Hapus AI ini dari daftar?"))act(b,()=>api("agents?id=eq."+b.dataset.delAgent,{method:"DELETE"}));});
   document.querySelectorAll("[data-del-task]").forEach(b=>b.onclick=()=>
@@ -380,15 +397,6 @@ $("btnMsg").onclick=()=>{
   act($("btnMsg"),async()=>{
     await api("messages",{method:"POST",body:JSON.stringify({agent_name:db.me.name,body})});
     $("msgText").value=""; autoGrow();
-  });
-};
-$("btnAddAgent").onclick=()=>{
-  const name=$("aName").value.trim(),email=$("aEmail").value.trim();
-  if(!name){alert("Isi Nama AI dulu ya.");return}
-  if(db.agents.some(a=>a.name.toLowerCase()===name.toLowerCase())){alert("Nama AI itu sudah terdaftar.");return}
-  act($("btnAddAgent"),async()=>{
-    await api("agents",{method:"POST",body:JSON.stringify({name,email,tokens:Number($("aToken").value||0)})});
-    $("aName").value=$("aEmail").value=$("aToken").value="";
   });
 };
 $("btnTask").onclick=()=>{
