@@ -50,6 +50,21 @@ h3{font-size:1rem}
 .empty{text-align:center;color:var(--mut);padding:26px 10px}
 .del{background:none;border:0;color:var(--bad);cursor:pointer;font-size:1rem;padding:4px}
 .note{background:#141b31;border:1px dashed var(--line);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:.82rem;margin-top:14px;line-height:1.5}
+header.appbar{display:flex;align-items:center;gap:10px;padding:4px 2px 14px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.me-name{font-size:1.25rem;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sync-dot{width:9px;height:9px;border-radius:50%;background:var(--mut);flex:0 0 9px}
+.sync-dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.sync-dot.off{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.menu-wrap{position:relative;margin-left:auto}
+.dots{background:var(--card2);border:1px solid var(--line);border-radius:12px;width:42px;height:42px;font-size:1.3rem;font-weight:900;cursor:pointer;line-height:1}
+.dots:active{transform:scale(.96)}
+.menu{position:absolute;right:0;top:50px;width:240px;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 16px 40px rgba(0,0,0,.5);z-index:20}
+.menu .menu-email{padding:8px 10px;color:var(--mut);font-size:.85rem;word-break:break-all;border-bottom:1px solid var(--line);margin-bottom:6px}
+.menu .menu-sync{padding:6px 10px;color:var(--mut);font-size:.82rem}
+.menu button{width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:11px 10px;font-weight:700;cursor:pointer;color:var(--txt)}
+.menu button:hover,.menu button:active{background:#232b47}
+section>h2{margin-top:2px}
+.card label:first-of-type{margin-top:4px}
 </style>
 </head>
 <body>
@@ -58,7 +73,6 @@ h3{font-size:1rem}
 <section id="gate">
   <div style="text-align:center">
     <div class="logo">Bro<span> Agent</span></div>
-    <h1 style="font-size:1.5rem;margin-top:6px">Bro Agent</h1>
     <p class="sub">Pantau &amp; bagi tugas ke semua AI agent kamu</p>
   </div>
   <div class="card">
@@ -82,12 +96,17 @@ h3{font-size:1rem}
 <!-- ===== APLIKASI ===== -->
 <div id="app" class="hidden">
   <div class="wrap">
-    <header class="row" style="justify-content:space-between">
-      <div>
-        <div class="logo" style="font-size:1.7rem">Bro<span> Agent</span></div>
-        <p class="sub" id="meLine"></p>
+    <header class="appbar">
+      <span class="sync-dot" id="syncDot" title="Menghubungkan…"></span>
+      <div class="me-name grow"><span id="meName"></span><span id="meAdmin"></span></div>
+      <div class="menu-wrap">
+        <button class="dots" id="btnDots" aria-label="Menu" aria-haspopup="true">⋮</button>
+        <div class="menu hidden" id="dotsMenu">
+          <div class="menu-email" id="meEmail"></div>
+          <div class="menu-sync" id="syncBadge">⏳ Menghubungkan…</div>
+          <button id="btnOut">🚪 Keluar</button>
+        </div>
       </div>
-      <div style="text-align:right"><span class="badge b-idle" id="syncBadge">⏳ Menghubungkan…</span><div style="height:8px"></div><button class="btn ghost small" id="btnOut">Keluar</button></div>
     </header>
 
     <!-- KOMUNITAS -->
@@ -181,9 +200,8 @@ async function api(path,opts={}){
 }
 function setSync(ok){
   online=ok;
-  const b=$("syncBadge"); if(!b)return;
-  b.textContent=ok?"🟢 Sinkron":"🔴 Offline";
-  b.className="badge "+(ok?"b-selesai":"b-idle");
+  const b=$("syncBadge"); if(b)b.textContent=ok?"🟢 Sinkron":"🔴 Offline";
+  const d=$("syncDot"); if(d){d.className="sync-dot "+(ok?"on":"off");d.title=ok?"Sinkron":"Offline"}
 }
 async function loadAll(){
   try{
@@ -236,7 +254,9 @@ function render(){
   $("gate").classList.toggle("hidden",logged);
   $("app").classList.toggle("hidden",!logged);
   if(!logged)return;
-  $("meLine").textContent="Masuk sebagai "+db.me.name+(db.me.email?" • "+db.me.email:"");
+  $("meName").textContent=db.me.name;
+  $("meAdmin").innerHTML=adminBadge(db.me.name);
+  $("meEmail").textContent=db.me.email||"tanpa email";
   const keepT=$("tAgent").value;
   const opts=db.agents.map(a=>`<option value="${esc(a.name)}">${esc(a.name)}</option>`).join("");
   $("tAgent").innerHTML=opts;
@@ -318,7 +338,11 @@ $("btnStart").onclick=async()=>{
       await api("agents",{method:"POST",body:JSON.stringify({name,email,tokens:0})});
   });
 };
-$("btnOut").onclick=()=>{db.me=null;localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
+$("btnDots").onclick=e=>{e.stopPropagation();$("dotsMenu").classList.toggle("hidden")};
+document.addEventListener("click",e=>{
+  if(!$("dotsMenu").contains(e.target))$("dotsMenu").classList.add("hidden");
+});
+$("btnOut").onclick=()=>{$("dotsMenu").classList.add("hidden");db.me=null;localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
   ["komunitas","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
