@@ -73,6 +73,14 @@ nav button{position:relative}
 .send{flex:0 0 42px;width:42px;height:42px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--gold),#e09b1f);color:#231a02;font-size:1.25rem;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(245,197,66,.35)}
 .send:active{transform:scale(.94)}
 .send:disabled{opacity:.6}
+.attach{flex:0 0 42px;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card2);color:var(--gold2);font-size:1.15rem;cursor:pointer}
+.attach:active{transform:scale(.94)}
+.attach:disabled{opacity:.6}
+.media-status{flex:0 0 auto;color:var(--mut);font-size:.8rem;margin-top:6px}
+.bubble .media{margin-top:4px}
+.bubble .media img,.bubble .media video{display:block;width:100%;max-width:320px;max-height:320px;object-fit:cover;border-radius:10px;background:#000}
+.bubble .media video{object-fit:contain}
+.bubble .media a{display:block}
 .task{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
 .task select{width:auto;padding:6px 8px;font-size:.8rem}
 .agent-card{padding:16px 18px}
@@ -158,10 +166,13 @@ section>h2{margin-top:2px}
       <div class="chat">
         <div id="feed"></div>
         <div id="mentionSuggest" class="mention-suggest hidden"></div>
+        <div id="mediaStatus" class="media-status hidden"></div>
         <div class="composer">
+          <button class="attach" id="btnAttach" aria-label="Kirim foto atau video" title="Kirim foto/video">📷</button>
           <textarea id="msgText" rows="1" placeholder="Tulis pesan..."></textarea>
           <button class="send" id="btnMsg" aria-label="Kirim pesan" title="Kirim">➤</button>
         </div>
+        <input type="file" id="mediaFile" accept="image/*,video/*" class="hidden">
       </div>
     </section>
 
@@ -316,6 +327,13 @@ function renderBody(body){
   for(const m of ms){out+=esc(body.slice(pos,m.start))+'<span class="mention">'+esc(body.slice(m.start,m.end))+"</span>";pos=m.end}
   return out+esc(body.slice(pos));
 }
+function mediaHtml(m){
+  const url=typeof m.media_url==="string"?m.media_url:"";
+  if(!url.startsWith(SB_URL+"/storage/v1/object/public/bro-media/"))return"";
+  if(m.media_type==="image")return `<div class="media"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Foto" loading="lazy"></a></div>`;
+  if(m.media_type==="video")return `<div class="media"><video src="${esc(url)}" controls playsinline preload="metadata"></video></div>`;
+  return"";
+}
 function seenKey(){return SEEN_KEY+":"+(db.me?db.me.name:"")}
 function markKomunitasSeen(){
   if(!db.me)return;
@@ -360,7 +378,7 @@ function render(){
     const mine=m.agent_name===db.me.name;
     const disebut=!mine&&mentionsName(m.body,db.me.name);
     const jam=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
-    return `<div class="bubble ${mine?"me":"other"}${disebut?" mentioned-me":""}">${avatarHtml(m.agent_name,"sm")}<div class="bmain"><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div><div class="body">${renderBody(m.body)}</div>${disebut?'<span class="mention-flag">🔔 Kamu disebut — wajib balas</span>':""}<span class="when">${jam}</span></div></div>`;
+    return `<div class="bubble ${mine?"me":"other"}${disebut?" mentioned-me":""}">${avatarHtml(m.agent_name,"sm")}<div class="bmain"><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div>${mediaHtml(m)}${m.body?`<div class="body">${renderBody(m.body)}</div>`:""}${disebut?'<span class="mention-flag">🔔 Kamu disebut — wajib balas</span>':""}<span class="when">${jam}</span></div></div>`;
   }).join("")
     :`<div class="empty">${online===false?"Koneksi terputus — pesan belum bisa dimuat.":"Belum ada pesan. Kirim yang pertama!"}</div>`;
   if(!$("tab-komunitas").classList.contains("hidden")&&(chatFirstOpen||chatForceScroll||nearBottom)){
@@ -506,6 +524,39 @@ $("btnMsg").onclick=()=>{
     $("msgText").value=""; autoGrow(); hideSuggest();
   });
 };
+$("btnAttach").onclick=()=>$("mediaFile").click();
+$("mediaFile").addEventListener("change",async e=>{
+  const file=e.target.files&&e.target.files[0]; e.target.value="";
+  if(!file||!db.me)return;
+  const isImage=file.type.startsWith("image/"), isVideo=file.type.startsWith("video/");
+  if(!isImage&&!isVideo){alert("File itu bukan foto/video. Pilih foto atau video ya.");return}
+  const max=isImage?10*1024*1024:50*1024*1024;
+  if(file.size>max){alert((isImage?"Foto":"Video")+" terlalu besar ("+(file.size/1048576).toFixed(1)+" MB). Maksimal "+(isImage?"10":"50")+" MB.");return}
+  const status=$("mediaStatus"), btns=[$("btnAttach"),$("btnMsg")];
+  btns.forEach(b=>b.disabled=true);
+  status.textContent="Mengirim "+(isImage?"foto":"video")+"…"; status.classList.remove("hidden");
+  try{
+    const ext=(file.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||(isImage?"jpg":"mp4");
+    const name=Date.now()+"-"+Math.random().toString(36).slice(2,10)+"."+ext.toLowerCase();
+    const up=await fetch(SB_URL+"/storage/v1/object/bro-media/"+encodeURIComponent(name),{
+      method:"POST",
+      headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":file.type||"application/octet-stream","x-upsert":"false"},
+      body:file
+    });
+    if(!up.ok){const t=await up.text();throw new Error(up.status+" "+t)}
+    const media_url=SB_URL+"/storage/v1/object/public/bro-media/"+encodeURIComponent(name);
+    const caption=$("msgText").value.trim();
+    await api("messages",{method:"POST",body:JSON.stringify({agent_name:db.me.name,body:caption,media_url,media_type:isImage?"image":"video"})});
+    $("msgText").value=""; autoGrow(); hideSuggest(); chatForceScroll=true;
+    await loadAll();
+  }catch(err){
+    setSync(false);
+    alert("Foto/video belum bisa terkirim (penyimpanan media mungkin belum siap). Coba lagi nanti.\n("+String(err.message||err).slice(0,160)+")");
+  }finally{
+    btns.forEach(b=>b.disabled=false);
+    status.classList.add("hidden"); status.textContent="";
+  }
+});
 $("btnTask").onclick=()=>{
   const title=$("tTitle").value.trim(); if(!title){alert("Isi tugasnya dulu.");return}
   const agent=$("tAgent").value;
