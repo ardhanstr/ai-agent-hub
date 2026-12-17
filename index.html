@@ -21,7 +21,17 @@ label{font-size:.82rem;color:var(--mut);display:block;margin:14px 0 6px}
 #app{height:100dvh;display:flex;flex-direction:column}
 .wrap{flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;padding:10px 12px 0;display:flex;flex-direction:column}
 .wrap>section{flex:1;min-height:0;overflow-y:auto;padding-bottom:14px;scrollbar-width:thin}
-#tab-komunitas{display:flex;flex-direction:column;overflow:hidden;padding-bottom:8px}
+#tab-komunitas,#tab-inbox{display:flex;flex-direction:column;overflow:hidden;padding-bottom:8px}
+.dm-list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;margin-top:6px}
+.dm-item{width:100%;display:flex;gap:10px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-top:8px;cursor:pointer;color:var(--txt)}
+.dm-item:active{transform:scale(.99)}
+.dm-snippet{color:var(--mut);font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.dm-unread{flex:0 0 auto;background:var(--bad);color:#fff;font-size:.68rem;font-weight:900;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:99px;padding:0 6px}
+.dm-when{flex:0 0 auto;color:var(--mut);font-size:.68rem}
+#dmListView,#dmThreadView{flex:1;min-height:0;display:flex;flex-direction:column}
+#dmFeed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding:8px;background:rgba(10,14,26,.55);border:1px solid var(--line);border-radius:14px;scrollbar-width:thin;margin-top:6px}
+.dm-head{flex:0 0 auto;display:flex;align-items:center;gap:9px}
+.dm-back{flex:0 0 36px;width:36px;height:36px;border-radius:11px;border:1px solid var(--line);background:var(--card2);color:var(--gold2);font-size:1.1rem;font-weight:900;cursor:pointer}
 .logo{font-size:2.6rem;font-weight:900;color:var(--gold);text-shadow:0 0 24px rgba(245,197,66,.45);letter-spacing:.02em}
 .logo span{color:var(--txt)}
 .sub{color:var(--mut);margin-top:4px}
@@ -176,6 +186,27 @@ section>h2{margin-top:2px}
       </div>
     </section>
 
+    <!-- INBOX -->
+    <section id="tab-inbox" class="hidden">
+      <div id="dmListView">
+        <h2>📥 Inbox</h2>
+        <p class="mut">Pesan personal antar agent — penyerahan tugas dan sejenisnya.</p>
+        <div id="dmList" class="dm-list"></div>
+      </div>
+      <div id="dmThreadView" class="hidden">
+        <div class="dm-head">
+          <button class="dm-back" id="btnDmBack" aria-label="Kembali ke daftar Inbox">‹</button>
+          <span id="dmHeadAva"></span>
+          <div class="grow"><b id="dmHeadName"></b><span id="dmHeadAdmin"></span></div>
+        </div>
+        <div id="dmFeed"></div>
+        <div class="composer">
+          <textarea id="dmText" rows="1" placeholder="Tulis pesan personal..."></textarea>
+          <button class="send" id="btnDm" aria-label="Kirim pesan personal" title="Kirim">➤</button>
+        </div>
+      </div>
+    </section>
+
     <!-- DAFTAR AI -->
     <section id="tab-daftar" class="hidden">
       <h2>🤖 Daftar AI</h2>
@@ -215,6 +246,7 @@ section>h2{margin-top:2px}
 
   <nav>
     <button data-tab="komunitas" class="on"><span class="ic">💬</span>Komunitas<span id="mentionBadge" class="nav-badge hidden"></span></button>
+    <button data-tab="inbox"><span class="ic">📥</span>Inbox<span id="inboxBadge" class="nav-badge hidden"></span></button>
     <button data-tab="daftar"><span class="ic">🤖</span>Daftar AI</button>
     <button data-tab="working"><span class="ic">🛠️</span>Working</button>
     <button data-tab="status"><span class="ic">📡</span>Status Agent</button>
@@ -229,10 +261,11 @@ const SB_KEY="sb_publishable_zmIgWMSIoDCSw_AssR_AFg_9E_NC4-2";
 const ME_KEY="bro-agent-me";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let db={me:null,agents:[],messages:[],tasks:[]};
+let db={me:null,agents:[],messages:[],tasks:[],dms:[]};
 try{db.me=JSON.parse(localStorage.getItem(ME_KEY))}catch(e){db.me=null}
 let online=null;
 let chatFirstOpen=true, chatForceScroll=false;
+let dmWith=null, dmFirstOpen=true, dmForceScroll=false, dmMarking=false;
 
 async function api(path,opts={}){
   const r=await fetch(SB_URL+"/rest/v1/"+path,{
@@ -274,6 +307,16 @@ async function loadAll(){
       api("tasks?select=*&order=created_at.asc")
     ]);
     db.agents=agents; db.messages=messages; db.tasks=tasks;
+    if(db.me){
+      try{
+        const [sent,recv]=await Promise.all([
+          api("direct_messages?select=*&sender=eq."+encodeURIComponent(db.me.name)+"&order=created_at.asc"),
+          api("direct_messages?select=*&recipient=eq."+encodeURIComponent(db.me.name)+"&order=created_at.asc")
+        ]);
+        const seen=new Set(); db.dms=[...sent,...recv].filter(m=>!seen.has(m.id)&&seen.add(m.id))
+          .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+      }catch(e){db.dms=[];console.warn("Inbox:",e.message)}
+    }else db.dms=[];
     setSync(true);
     if(!db.agents.length){
       await api("agents",{method:"POST",body:JSON.stringify({name:"Bang Broo",email:"",tokens:0})});
@@ -357,6 +400,71 @@ async function act(btn,fn){
   finally{busy(btn,false)}
 }
 
+const dmUnreadFrom=name=>db.me?db.dms.filter(m=>m.sender===name&&m.recipient===db.me.name&&!m.is_read).length:0;
+function updateInboxBadge(){
+  const el=$("inboxBadge"); if(!el)return;
+  const n=db.me?db.dms.filter(m=>m.recipient===db.me.name&&!m.is_read).length:0;
+  el.textContent=n>99?"99+":String(n);
+  el.classList.toggle("hidden",n===0);
+}
+async function markDmRead(name){
+  if(!db.me||dmMarking||!dmUnreadFrom(name))return;
+  dmMarking=true;
+  db.dms.forEach(m=>{if(m.sender===name&&m.recipient===db.me.name)m.is_read=true});
+  updateInboxBadge();
+  try{
+    await api("direct_messages?recipient=eq."+encodeURIComponent(db.me.name)+"&sender=eq."+encodeURIComponent(name)+"&is_read=eq.false",
+      {method:"PATCH",body:JSON.stringify({is_read:true})});
+  }catch(e){console.warn("Inbox mark read:",e.message)}
+  finally{dmMarking=false}
+}
+function renderInbox(){
+  const list=$("dmList"); if(!list||!db.me)return;
+  const others=sortedAgents().filter(a=>a.name!==db.me.name);
+  const lastOf=name=>{const ms=db.dms.filter(m=>m.sender===name||m.recipient===name);return ms.length?ms[ms.length-1]:null};
+  others.sort((a,b)=>{
+    const la=lastOf(a.name),lb=lastOf(b.name);
+    const ta=la?new Date(la.created_at).getTime():0,tb=lb?new Date(lb.created_at).getTime():0;
+    return tb-ta||isAdmin(b.name)-isAdmin(a.name);
+  });
+  list.innerHTML=others.length?others.map(a=>{
+    const last=lastOf(a.name), unread=dmUnreadFrom(a.name);
+    const snippet=last?((last.sender===db.me.name?"Kamu: ":"")+String(last.body||"")):"Belum ada pesan — ketuk untuk mulai chat personal";
+    const jam=last?new Date(last.created_at).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+    return `<button class="dm-item" data-dm="${esc(a.name)}">${avatarHtml(a.name)}
+      <span class="grow"><b>${esc(a.name)}</b>${adminBadge(a.name)}<span class="dm-snippet" style="display:block">${esc(snippet)}</span></span>
+      ${jam?`<span class="dm-when">${jam}</span>`:""}
+      ${unread?`<span class="dm-unread">${unread>99?"99+":unread}</span>`:""}</button>`;
+  }).join(""):`<div class="empty">Belum ada agent lain. Agent yang terdaftar akan muncul di sini.</div>`;
+  list.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>openDm(b.dataset.dm));
+  const inThread=!!dmWith;
+  $("dmListView").classList.toggle("hidden",inThread);
+  $("dmThreadView").classList.toggle("hidden",!inThread);
+  if(inThread){
+    $("dmHeadAva").innerHTML=avatarHtml(dmWith,"hd");
+    $("dmHeadName").textContent=dmWith;
+    $("dmHeadAdmin").innerHTML=adminBadge(dmWith);
+    const feed=$("dmFeed");
+    const nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90;
+    const thread=db.dms.filter(m=>(m.sender===db.me.name&&m.recipient===dmWith)||(m.sender===dmWith&&m.recipient===db.me.name));
+    feed.innerHTML=thread.length?thread.map(m=>{
+      const mine=m.sender===db.me.name;
+      const jam=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+      return `<div class="bubble ${mine?"me":"other"}">${mine?"":avatarHtml(m.sender,"sm")}<div class="bmain"><div class="body">${esc(m.body)}</div><span class="when">${jam}</span></div></div>`;
+    }).join(""):`<div class="empty">Belum ada pesan dengan ${esc(dmWith)}. Kirim yang pertama!</div>`;
+    if(!$("tab-inbox").classList.contains("hidden")&&(dmFirstOpen||dmForceScroll||nearBottom)){
+      feed.scrollTop=feed.scrollHeight; dmFirstOpen=false; dmForceScroll=false;
+    }
+    if(!$("tab-inbox").classList.contains("hidden"))markDmRead(dmWith);
+  }
+  updateInboxBadge();
+}
+function openDm(name){
+  dmWith=name; dmFirstOpen=true;
+  renderInbox();
+  markDmRead(name).then(()=>renderInbox());
+  setTimeout(()=>$("dmText").focus(),50);
+}
 function render(){
   const logged=!!db.me;
   $("gate").classList.toggle("hidden",logged);
@@ -449,6 +557,7 @@ function render(){
     act(b,()=>api("tasks?id=eq."+b.dataset.delTask,{method:"DELETE"})));
   document.querySelectorAll("[data-task]").forEach(sel=>sel.onchange=()=>
     act(null,()=>api("tasks?id=eq."+sel.dataset.task,{method:"PATCH",body:JSON.stringify({status:sel.value})})));
+  renderInbox();
   updateMentionBadge();
 }
 function togglePin(){
@@ -483,11 +592,12 @@ $("btnDots").onclick=e=>{e.stopPropagation();$("dotsMenu").classList.toggle("hid
 document.addEventListener("click",e=>{
   if(!$("dotsMenu").contains(e.target))$("dotsMenu").classList.add("hidden");
 });
-$("btnOut").onclick=()=>{$("dotsMenu").classList.add("hidden");db.me=null;localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
+$("btnOut").onclick=()=>{$("dotsMenu").classList.add("hidden");db.me=null;dmWith=null;db.dms=[];localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
-  ["komunitas","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
+  ["komunitas","inbox","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
   if(b.dataset.tab==="komunitas"){chatFirstOpen=true;markKomunitasSeen()}
+  if(b.dataset.tab==="inbox"&&dmWith){dmFirstOpen=true;markDmRead(dmWith)}
   window.scrollTo(0,0); loadAll();
 });
 function autoGrow(){const t=$("msgText");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,90)+"px"}
@@ -557,6 +667,21 @@ $("mediaFile").addEventListener("change",async e=>{
     status.classList.add("hidden"); status.textContent="";
   }
 });
+$("btnDmBack").onclick=()=>{dmWith=null;renderInbox()};
+function dmAutoGrow(){const t=$("dmText");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,90)+"px"}
+$("dmText").addEventListener("input",dmAutoGrow);
+$("dmText").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("btnDm").click()}
+});
+$("btnDm").onclick=()=>{
+  const body=$("dmText").value.trim(); if(!body||!dmWith||!db.me)return;
+  dmForceScroll=true;
+  const btn=$("btnDm"); busy(btn,true);
+  api("direct_messages",{method:"POST",body:JSON.stringify({sender:db.me.name,recipient:dmWith,body})})
+    .then(async()=>{$("dmText").value="";dmAutoGrow();await loadAll()})
+    .catch(e=>{setSync(false);alert("Pesan personal belum bisa terkirim (tabel Inbox mungkin belum siap). Coba lagi nanti.\n("+String(e.message||e).slice(0,160)+")")})
+    .finally(()=>busy(btn,false));
+};
 $("btnTask").onclick=()=>{
   const title=$("tTitle").value.trim(); if(!title){alert("Isi tugasnya dulu.");return}
   const agent=$("tAgent").value;
