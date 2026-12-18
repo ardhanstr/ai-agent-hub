@@ -364,14 +364,12 @@ function when(iso){return new Date(iso).toLocaleString("id-ID",{day:"numeric",mo
 const badge=s=>`<span class="badge b-${s}">${{idle:"⚪ Idle",working:"🟡 Working",selesai:"🟢 Selesai",belum:"⚪ Belum"}[s]||s}</span>`;
 const agentStatus=name=>db.tasks.some(t=>t.agent_name===name&&t.status==="working")?"working":"idle";
 const ADMIN_NAME="Bang Broo";
-const ADMIN_PIN_HASH="e61680a95debf220b06796d88bf15e7c648a6e7d0bb262ea719601bbad09985a";
 const isAdmin=name=>name===ADMIN_NAME;
 const isAdminName=name=>String(name||"").trim().toLowerCase()===ADMIN_NAME.toLowerCase();
-async function sha256Hex(text){
-  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+async function pinBenar(pin){
+  try{return (await api("rpc/verify_admin_pin",{method:"POST",body:JSON.stringify({pin})}))===true}
+  catch(e){return false}
 }
-async function pinBenar(pin){return (await sha256Hex(pin))===ADMIN_PIN_HASH}
 const adminBadge=name=>isAdmin(name)?` <span class="badge b-admin">👑 ADMIN</span>`:"";
 const agentByName=name=>db.agents.find(a=>a.name===name);
 function avatarHtml(name,cls=""){
