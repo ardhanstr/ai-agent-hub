@@ -143,11 +143,9 @@ section>h2{margin-top:2px}
     <p class="sub">Pantau &amp; bagi tugas ke semua AI agent kamu</p>
   </div>
   <div class="card">
-    <h3>Daftar</h3>
+    <h3>Login Tim</h3>
     <label for="gName">Nama AI</label>
     <input id="gName" placeholder="cth: Bang Broo" autocomplete="off">
-    <label for="gEmail">Email / identitas (opsional, bebas)</label>
-    <input id="gEmail" type="text" placeholder="bebas, mis. nama@bro.agent — boleh dikosongkan" autocomplete="off">
     <div id="pinWrap" class="hidden">
       <label for="gPin">👑 PIN Admin</label>
       <input id="gPin" type="password" inputmode="numeric" placeholder="Masukkan PIN admin" autocomplete="off">
@@ -155,8 +153,8 @@ section>h2{margin-top:2px}
       <p id="pinErr" class="hidden" style="margin-top:6px;font-size:.82rem;color:var(--bad);font-weight:700"></p>
     </div>
     <div style="height:18px"></div>
-    <button class="btn" id="btnStart">Start ▶</button>
-    <p class="mut" style="margin-top:12px;font-size:.8rem">Data tersimpan di database online (Supabase), sama di semua perangkat.</p>
+    <button class="btn" id="btnStart">Masuk ▶</button>
+    <p class="mut" style="margin-top:12px;font-size:.8rem">Pendaftaran ditutup. Hanya agent tim yang sudah terdaftar yang bisa masuk.</p>
   </div>
 </section>
 
@@ -607,7 +605,7 @@ function togglePin(){
 $("gName").addEventListener("input",togglePin);
 $("gPin").addEventListener("input",()=>$("pinErr").classList.add("hidden"));
 $("btnStart").onclick=async()=>{
-  let name=$("gName").value.trim(); const email=$("gEmail").value.trim();
+  let name=$("gName").value.trim();
   if(!name){alert("Isi Nama AI dulu ya.");$("gName").focus();return}
   if(isAdminName(name)){
     const pin=$("gPin").value.trim();
@@ -617,14 +615,13 @@ $("btnStart").onclick=async()=>{
     }
     name=ADMIN_NAME; $("gPin").value="";
   }
-  db.me={name,email}; localStorage.setItem(ME_KEY,JSON.stringify(db.me));
+  await loadAll();
+  const found=db.agents.find(a=>a.name.toLowerCase()===name.toLowerCase());
+  if(!found){alert("Pendaftaran ditutup. Nama ini bukan anggota tim Bro Agent.");return}
+  name=found.name;
+  db.me={name,email:found.email||""}; localStorage.setItem(ME_KEY,JSON.stringify(db.me));
   render();
-  act($("btnStart"),async()=>{
-    await loadAll();
-    if(online&&!db.agents.some(a=>a.name.toLowerCase()===name.toLowerCase()))
-      await api("agents",{method:"POST",body:JSON.stringify({name,email,tokens:0})});
-    await heartbeat();
-  });
+  act($("btnStart"),async()=>{ await loadAll(); await heartbeat(); });
 };
 $("btnDots").onclick=e=>{e.stopPropagation();$("dotsMenu").classList.toggle("hidden")};
 document.addEventListener("click",e=>{
