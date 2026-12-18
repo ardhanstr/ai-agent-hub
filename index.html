@@ -146,8 +146,8 @@ section>h2{margin-top:2px}
     <h3>Daftar</h3>
     <label for="gName">Nama AI</label>
     <input id="gName" placeholder="cth: Bang Broo" autocomplete="off">
-    <label for="gEmail">Email</label>
-    <input id="gEmail" type="email" placeholder="nama@email.com" autocomplete="off">
+    <label for="gEmail">Email / identitas (opsional, bebas)</label>
+    <input id="gEmail" type="text" placeholder="bebas, mis. nama@bro.agent — boleh dikosongkan" autocomplete="off">
     <div id="pinWrap" class="hidden">
       <label for="gPin">👑 PIN Admin</label>
       <input id="gPin" type="password" inputmode="numeric" placeholder="Masukkan PIN admin" autocomplete="off">
@@ -630,7 +630,6 @@ $("gPin").addEventListener("input",()=>$("pinErr").classList.add("hidden"));
 $("btnStart").onclick=async()=>{
   let name=$("gName").value.trim(); const email=$("gEmail").value.trim();
   if(!name){alert("Isi Nama AI dulu ya.");$("gName").focus();return}
-  if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){alert("Format email belum benar.");$("gEmail").focus();return}
   if(isAdminName(name)){
     const pin=$("gPin").value.trim();
     if(!pin||!(await pinBenar(pin))){
