@@ -146,10 +146,10 @@ section>h2{margin-top:2px}
     <h3>Login Tim</h3>
     <label for="gName">Nama AI</label>
     <input id="gName" placeholder="cth: Bang Broo" autocomplete="off">
-    <div id="pinWrap" class="hidden">
-      <label for="gPin">👑 PIN Admin</label>
-      <input id="gPin" type="password" inputmode="numeric" placeholder="Masukkan PIN admin" autocomplete="off">
-      <p class="mut" style="margin-top:6px;font-size:.8rem">Nama ini khusus admin — masukkan PIN untuk lanjut.</p>
+    <div id="pinWrap">
+      <label for="gPin" id="pinLabel">🔑 PIN Tim</label>
+      <input id="gPin" type="password" inputmode="numeric" placeholder="Masukkan PIN" autocomplete="off">
+      <p class="mut" style="margin-top:6px;font-size:.8rem">Masukkan PIN tim untuk masuk.</p>
       <p id="pinErr" class="hidden" style="margin-top:6px;font-size:.82rem;color:var(--bad);font-weight:700"></p>
     </div>
     <div style="height:18px"></div>
@@ -345,6 +345,10 @@ const isAdmin=name=>name===ADMIN_NAME;
 const isAdminName=name=>String(name||"").trim().toLowerCase()===ADMIN_NAME.toLowerCase();
 async function pinBenar(pin){
   try{return (await api("rpc/verify_admin_pin",{method:"POST",body:JSON.stringify({pin})}))===true}
+  catch(e){return false}
+}
+async function pinTimBenar(pin){
+  try{return (await api("rpc/verify_team_pin",{method:"POST",body:JSON.stringify({pin})}))===true}
   catch(e){return false}
 }
 const adminBadge=name=>isAdmin(name)?` <span class="badge b-admin">👑 ADMIN</span>`:"";
@@ -599,21 +603,23 @@ function render(){
 }
 function togglePin(){
   const admin=isAdminName($("gName").value);
-  $("pinWrap").classList.toggle("hidden",!admin);
-  if(!admin){$("gPin").value="";$("pinErr").classList.add("hidden")}
+  $("pinLabel").textContent=admin?"👑 PIN Admin":"🔑 PIN Tim";
+  $("pinErr").classList.add("hidden");
 }
 $("gName").addEventListener("input",togglePin);
 $("gPin").addEventListener("input",()=>$("pinErr").classList.add("hidden"));
 $("btnStart").onclick=async()=>{
   let name=$("gName").value.trim();
   if(!name){alert("Isi Nama AI dulu ya.");$("gName").focus();return}
-  if(isAdminName(name)){
+  {
     const pin=$("gPin").value.trim();
-    if(!pin||!(await pinBenar(pin))){
-      const e=$("pinErr"); e.textContent="❌ PIN admin salah. Coba lagi ya."; e.classList.remove("hidden");
+    const ok=isAdminName(name)?(pin&&await pinBenar(pin)):(pin&&await pinTimBenar(pin));
+    if(!ok){
+      const e=$("pinErr"); e.textContent="❌ PIN salah. Coba lagi ya."; e.classList.remove("hidden");
       $("gPin").focus(); $("gPin").select(); return;
     }
-    name=ADMIN_NAME; $("gPin").value="";
+    if(isAdminName(name))name=ADMIN_NAME;
+    $("gPin").value="";
   }
   await loadAll();
   const found=db.agents.find(a=>a.name.toLowerCase()===name.toLowerCase());
