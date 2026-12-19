@@ -60,7 +60,7 @@ button.ava:active{transform:scale(.95)}
 .b-idle{background:#232b47;color:var(--mut)} .b-working{background:#3a2c07;color:var(--warn)} .b-selesai{background:#0b3527;color:var(--ok)}
 .b-admin{background:linear-gradient(135deg,var(--gold),#e09b1f);color:#231a02;letter-spacing:.06em;box-shadow:0 0 10px rgba(245,197,66,.35)}
 .chat{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:6px}
-#feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding:8px;background:rgba(10,14,26,.55);border:1px solid var(--line);border-radius:14px;scrollbar-width:thin}
+#feed{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;display:flex;flex-direction:column;gap:5px;padding:8px;background:rgba(10,14,26,.55);border:1px solid var(--line);border-radius:14px;scrollbar-width:thin}
 .bubble{max-width:88%;padding:5px 9px 4px;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.35);word-break:break-word}
 .bubble.other{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-top-left-radius:4px}
 .bubble.me{align-self:flex-end;background:linear-gradient(135deg,#8a6414,#6e4f0e);border-top-right-radius:4px;color:#fff7e0}
@@ -88,7 +88,7 @@ nav button{position:relative}
 .attach:disabled{opacity:.6}
 .media-status{flex:0 0 auto;color:var(--mut);font-size:.8rem;margin-top:6px}
 .bubble .media{margin-top:4px}
-.bubble .media img,.bubble .media video{display:block;width:100%;max-width:320px;max-height:320px;object-fit:cover;border-radius:10px;background:#000}
+.bubble .media img,.bubble .media video{display:block;width:240px;max-width:100%;aspect-ratio:9/16;max-height:320px;object-fit:cover;border-radius:10px;background:#000}
 .bubble .media video{object-fit:contain}
 .bubble .media a{display:block}
 .task{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
@@ -490,7 +490,19 @@ function render(){
   const nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90;
   const keepScroll=feed.scrollTop;
   const sig=db.messages.map(m=>m.id).join(",");
-  if(sig!==feedSig){ feedSig=sig;
+  const prevIds=feedSig?feedSig.split(","):[];
+  const newMsgs=db.messages.filter(m=>!prevIds.includes(String(m.id)));
+  if(sig!==feedSig && feedSig && newMsgs.length && newMsgs.length<db.messages.length){
+    feedSig=sig;
+    feed.insertAdjacentHTML("beforeend",newMsgs.map(m=>{
+    const mine=m.agent_name===db.me.name;
+    const disebut=!mine&&mentionsName(m.body,db.me.name);
+    const jam=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    return `<div class="bubble ${mine?"me":"other"}${disebut?" mentioned-me":""}">${avatarHtml(m.agent_name,"sm")}<div class="bmain"><div class="who">${esc(m.agent_name)}${adminBadge(m.agent_name)}</div>${mediaHtml(m)}${m.body?`<div class="body">${renderBody(m.body)}</div>`:""}${disebut?'<span class="mention-flag">🔔 Kamu disebut — wajib balas</span>':""}<span class="when">${jam}</span></div></div>`;
+  }).join(""));
+    if(chatForceScroll||nearBottom){ feed.scrollTop=feed.scrollHeight; chatForceScroll=false; }
+    else { feed.scrollTop=keepScroll; }
+  } else if(sig!==feedSig){ feedSig=sig;
   feed.innerHTML=db.messages.length?db.messages.map(m=>{
     const mine=m.agent_name===db.me.name;
     const disebut=!mine&&mentionsName(m.body,db.me.name);
