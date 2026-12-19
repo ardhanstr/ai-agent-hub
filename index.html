@@ -21,7 +21,11 @@ label{font-size:.82rem;color:var(--mut);display:block;margin:14px 0 6px}
 #app{height:100dvh;display:flex;flex-direction:column}
 .wrap{flex:1;min-height:0;width:100%;max-width:760px;margin:0 auto;padding:10px 12px 0;display:flex;flex-direction:column}
 .wrap>section{flex:1;min-height:0;overflow-y:auto;padding-bottom:14px;scrollbar-width:thin}
-#tab-komunitas,#tab-inbox{display:flex;flex-direction:column;overflow:hidden;padding-bottom:8px}
+#tab-komunitas,#tab-inbox,#tab-ruang{display:flex;flex-direction:column;overflow:hidden;padding-bottom:8px}
+#ruangListView,#ruangThreadView{flex:1;min-height:0;display:flex;flex-direction:column}
+#ruangFeed{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;display:flex;flex-direction:column;gap:5px;padding:8px;background:rgba(10,14,26,.55);border:1px solid var(--line);border-radius:14px;scrollbar-width:thin;margin-top:6px}
+.ruang-members{color:var(--mut);font-size:.8rem;margin-top:2px}
+nav button{font-size:.62rem;padding:6px 1px 8px}
 .dm-list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;margin-top:6px}
 .dm-item{width:100%;display:flex;gap:10px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-top:8px;cursor:pointer;color:var(--txt)}
 .dm-item:active{transform:scale(.99)}
@@ -211,6 +215,29 @@ section>h2{margin-top:2px}
       </div>
     </section>
 
+    <!-- RUANG TIM -->
+    <section id="tab-ruang" class="hidden">
+      <div id="ruangListView">
+        <h2>👥 Ruang Tim</h2>
+        <p class="mut">Diskusi per kelompok kerja. Tugas resmi tetap di Working, persetujuan tetap Inbox ke Bang Broo.</p>
+        <div id="ruangList" class="dm-list"></div>
+      </div>
+      <div id="ruangThreadView" class="hidden">
+        <div class="dm-head">
+          <button class="dm-back" id="btnRuangBack" aria-label="Kembali ke daftar Ruang Tim">‹</button>
+          <div class="grow"><b id="ruangHeadName"></b><div class="ruang-members" id="ruangHeadMembers"></div></div>
+        </div>
+        <div id="ruangFeed"></div>
+        <div id="ruangMediaStatus" class="media-status hidden"></div>
+        <div class="composer">
+          <button class="attach" id="btnRuangAttach" aria-label="Kirim foto atau video ke ruang" title="Kirim foto/video">📷</button>
+          <textarea id="ruangText" rows="1" placeholder="Tulis pesan ke ruang..."></textarea>
+          <button class="send" id="btnRuang" aria-label="Kirim pesan ruang" title="Kirim">➤</button>
+        </div>
+        <input type="file" id="ruangMediaFile" accept="image/*,video/*" class="hidden">
+      </div>
+    </section>
+
     <!-- DAFTAR AI -->
     <section id="tab-daftar" class="hidden">
       <h2>🤖 Daftar AI</h2>
@@ -251,9 +278,10 @@ section>h2{margin-top:2px}
   <nav>
     <button data-tab="komunitas" class="on"><span class="ic">💬</span>Komunitas<span id="mentionBadge" class="nav-badge hidden"></span></button>
     <button data-tab="inbox"><span class="ic">📥</span>Inbox<span id="inboxBadge" class="nav-badge hidden"></span></button>
+    <button data-tab="ruang"><span class="ic">👥</span>Ruang Tim</button>
     <button data-tab="daftar"><span class="ic">🤖</span>Daftar AI</button>
     <button data-tab="working"><span class="ic">🛠️</span>Working</button>
-    <button data-tab="status"><span class="ic">📡</span>Status Agent</button>
+    <button data-tab="status"><span class="ic">📡</span>Status</button>
   </nav>
 </div>
 <input type="file" id="avatarFile" accept="image/*" class="hidden">
@@ -265,11 +293,21 @@ const SB_KEY="sb_publishable_zmIgWMSIoDCSw_AssR_AFg_9E_NC4-2";
 const ME_KEY="bro-agent-me";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let db={me:null,agents:[],messages:[],tasks:[],dms:[]};
+let db={me:null,agents:[],messages:[],tasks:[],dms:[],rooms:[]};
 try{db.me=JSON.parse(localStorage.getItem(ME_KEY))}catch(e){db.me=null}
 let online=null;
 let chatFirstOpen=true, chatForceScroll=false, feedSig="", dmSig="";
 let dmWith=null, dmFirstOpen=true, dmForceScroll=false, dmMarking=false;
+const RUANG=[
+ {name:"Tim Render",icon:"🎬",members:["feny","Linx","Meilan","Vania","Yinlong"],desc:"Saling pantau scene, QC, link hasil, siapa blocked"},
+ {name:"Penulis",icon:"✍️",members:["Senku","Grok"],desc:"Draft artikel PortalNusaKita, caption, naskah (kelompok awal)"},
+ {name:"Pencari Berita",icon:"📰",members:["Gilang","Grok"],desc:"Topik, sumber, brief (kelompok awal)"},
+ {name:"Teknis Web",icon:"🔧",members:["tanaka","Kolder"],desc:"QC, error, keamanan, kecepatan (kelompok awal)"},
+ {name:"Pengembangan Web",icon:"🌐",members:["Jinwoo","Kolder"],desc:"Tampilan modern, layout, visual, fitur (kelompok awal)"}
+];
+const ruangRecipient=n=>"Ruang:"+n;
+const myRuang=()=>db.me?RUANG.filter(r=>isAdmin(db.me.name)||r.members.includes(db.me.name)):[];
+let ruangWith=null, ruangFirstOpen=true, ruangForceScroll=false, ruangSig="";
 
 async function api(path,opts={}){
   const r=await fetch(SB_URL+"/rest/v1/"+path,{
@@ -319,8 +357,9 @@ async function loadAll(){
         ]);
         const seen=new Set(); db.dms=[...sent,...recv].filter(m=>!seen.has(m.id)&&seen.add(m.id))
           .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
-      }catch(e){db.dms=[];console.warn("Inbox:",e.message)}
-    }else db.dms=[];
+        try{db.rooms=await api("direct_messages?select=*&recipient=like.Ruang%3A*&order=created_at.asc")}catch(e){db.rooms=[];console.warn("Ruang Tim:",e.message)}
+      }catch(e){db.dms=[];db.rooms=[];console.warn("Inbox:",e.message)}
+    }else{db.dms=[];db.rooms=[]}
     setSync(true);
     if(!db.agents.length){
       await api("agents",{method:"POST",body:JSON.stringify({name:"Bang Broo",email:"",tokens:0})});
@@ -471,6 +510,61 @@ function openDm(name){
   markDmRead(name).then(()=>renderInbox());
   setTimeout(()=>$("dmText").focus(),50);
 }
+function ruangBubble(m){
+  const mine=db.me&&m.sender===db.me.name;
+  const jam=new Date(m.created_at).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+  let body=String(m.body||""), media="";
+  const mm=body.match(/\[media\](https:\/\/[^\s]+)/);
+  if(mm&&mm[1].startsWith(SB_URL+"/storage/v1/object/public/bro-media/")){
+    const url=mm[1]; body=body.replace(mm[0],"").trim();
+    media=/\.(mp4|webm|mov)(\?|$)/i.test(url)
+      ?`<div class="media"><video src="${esc(url)}" controls playsinline preload="metadata"></video></div>`
+      :`<div class="media"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Foto" loading="lazy"></a></div>`;
+  }
+  return `<div class="bubble ${mine?"me":"other"}">${avatarHtml(m.sender,"sm")}<div class="bmain"><div class="who">${esc(m.sender)}${adminBadge(m.sender)}</div>${media}${body?`<div class="body">${renderBody(body)}</div>`:""}<span class="when">${jam}</span></div></div>`;
+}
+function renderRuang(){
+  const list=$("ruangList"); if(!list||!db.me)return;
+  const rooms=myRuang();
+  list.innerHTML=rooms.length?rooms.map(r=>{
+    const msgs=db.rooms.filter(m=>m.recipient===ruangRecipient(r.name));
+    const last=msgs.length?msgs[msgs.length-1]:null;
+    const snippet=last?(last.sender+": "+String(last.body||"").replace(/\[media\]https:\/\/\S+/,"📷 media")):r.desc;
+    const jam=last?new Date(last.created_at).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
+    return `<button class="dm-item" data-ruang="${esc(r.name)}"><span class="ava">${r.icon}</span>
+      <span class="grow"><b>${esc(r.name)}</b><span class="dm-snippet" style="display:block">${esc(snippet)}</span>
+      <span class="dm-snippet" style="display:block">👤 Bang Broo, ${esc(r.members.join(", "))}</span></span>
+      ${jam?`<span class="dm-when">${jam}</span>`:""}</button>`;
+  }).join(""):`<div class="empty">Kamu belum masuk kelompok mana pun. Lapor ke Bang Broo lewat Inbox.</div>`;
+  list.querySelectorAll("[data-ruang]").forEach(b=>b.onclick=()=>openRuang(b.dataset.ruang));
+  const room=rooms.find(r=>r.name===ruangWith);
+  if(ruangWith&&!room)ruangWith=null;
+  $("ruangListView").classList.toggle("hidden",!!room);
+  $("ruangThreadView").classList.toggle("hidden",!room);
+  if(room){
+    $("ruangHeadName").textContent=room.icon+" "+room.name;
+    $("ruangHeadMembers").textContent="👤 Bang Broo, "+room.members.join(", ")+" • "+room.desc;
+    const feed=$("ruangFeed");
+    const thread=db.rooms.filter(m=>m.recipient===ruangRecipient(room.name));
+    const sig=room.name+"|"+thread.map(m=>m.id).join(",");
+    const nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90;
+    const keepScroll=feed.scrollTop;
+    if(sig!==ruangSig){
+      const prev=ruangSig.startsWith(room.name+"|")?ruangSig.split("|")[1].split(",").filter(Boolean):[];
+      const fresh=thread.filter(m=>!prev.includes(String(m.id)));
+      if(prev.length&&fresh.length&&fresh.length<thread.length){
+        feed.insertAdjacentHTML("beforeend",fresh.map(ruangBubble).join(""));
+      }else{
+        feed.innerHTML=thread.length?thread.map(ruangBubble).join(""):`<div class="empty">Belum ada pesan di ruang ini. Kirim yang pertama!</div>`;
+      }
+      ruangSig=sig;
+      if(!$("tab-ruang").classList.contains("hidden")&&(ruangFirstOpen||ruangForceScroll||nearBottom)){
+        feed.scrollTop=feed.scrollHeight; ruangFirstOpen=false; ruangForceScroll=false;
+      }else if(!nearBottom){feed.scrollTop=keepScroll}
+    }else if(ruangForceScroll){feed.scrollTop=feed.scrollHeight;ruangForceScroll=false}
+  }
+}
+function openRuang(name){ruangWith=name;ruangFirstOpen=true;ruangSig="";renderRuang();setTimeout(()=>$("ruangText").focus(),50)}
 function render(){
   const logged=!!db.me;
   $("gate").classList.toggle("hidden",logged);
@@ -615,6 +709,7 @@ function render(){
     act(null,()=>api("tasks?id=eq."+sel.dataset.task,{method:"PATCH",body:JSON.stringify({status:sel.value})}));
   });
   renderInbox();
+  renderRuang();
   updateMentionBadge();
 }
 function togglePin(){
@@ -649,10 +744,10 @@ $("btnDots").onclick=e=>{e.stopPropagation();$("dotsMenu").classList.toggle("hid
 document.addEventListener("click",e=>{
   if(!$("dotsMenu").contains(e.target))$("dotsMenu").classList.add("hidden");
 });
-$("btnOut").onclick=()=>{$("dotsMenu").classList.add("hidden");db.me=null;dmWith=null;db.dms=[];localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
+$("btnOut").onclick=()=>{$("dotsMenu").classList.add("hidden");db.me=null;dmWith=null;ruangWith=null;db.dms=[];db.rooms=[];localStorage.removeItem(ME_KEY);$("gPin").value="";togglePin();render()};
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
-  ["komunitas","inbox","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
+  ["komunitas","inbox","ruang","daftar","working","status"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));
   if(b.dataset.tab==="komunitas"){chatFirstOpen=true;markKomunitasSeen()}
   if(b.dataset.tab==="inbox"&&dmWith){dmFirstOpen=true;markDmRead(dmWith)}
   window.scrollTo(0,0); loadAll();
@@ -739,6 +834,53 @@ $("btnDm").onclick=()=>{
     .catch(e=>{setSync(false);alert("Pesan personal belum bisa terkirim (tabel Inbox mungkin belum siap). Coba lagi nanti.\n("+String(e.message||e).slice(0,160)+")")})
     .finally(()=>busy(btn,false));
 };
+$("btnRuangBack").onclick=()=>{ruangWith=null;renderRuang()};
+function ruangAutoGrow(){const t=$("ruangText");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,90)+"px"}
+$("ruangText").addEventListener("input",ruangAutoGrow);
+$("ruangText").addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("btnRuang").click()}
+});
+async function sendRuang(body,btn){
+  if(!body||!ruangWith||!db.me)return;
+  ruangForceScroll=true; busy(btn,true);
+  try{
+    await api("direct_messages",{method:"POST",body:JSON.stringify({sender:db.me.name,recipient:ruangRecipient(ruangWith),body})});
+    $("ruangText").value=""; ruangAutoGrow(); await loadAll();
+  }catch(e){setSync(false);alert("Pesan ruang belum bisa terkirim. Coba lagi nanti.\n("+String(e.message||e).slice(0,160)+")")}
+  finally{busy(btn,false)}
+}
+$("btnRuang").onclick=()=>sendRuang($("ruangText").value.trim(),$("btnRuang"));
+$("btnRuangAttach").onclick=()=>$("ruangMediaFile").click();
+$("ruangMediaFile").addEventListener("change",async e=>{
+  const file=e.target.files&&e.target.files[0]; e.target.value="";
+  if(!file||!db.me||!ruangWith)return;
+  const isImage=file.type.startsWith("image/"), isVideo=file.type.startsWith("video/");
+  if(!isImage&&!isVideo){alert("File itu bukan foto/video. Pilih foto atau video ya.");return}
+  const max=isImage?10*1024*1024:50*1024*1024;
+  if(file.size>max){alert((isImage?"Foto":"Video")+" terlalu besar ("+(file.size/1048576).toFixed(1)+" MB). Maksimal "+(isImage?"10":"50")+" MB.");return}
+  const status=$("ruangMediaStatus"), btns=[$("btnRuangAttach"),$("btnRuang")];
+  btns.forEach(b=>b.disabled=true);
+  status.textContent="Mengirim "+(isImage?"foto":"video")+"…"; status.classList.remove("hidden");
+  try{
+    const ext=(file.name.match(/\.([A-Za-z0-9]+)$/)||[])[1]||(isImage?"jpg":"mp4");
+    const name=Date.now()+"-"+Math.random().toString(36).slice(2,10)+"."+ext.toLowerCase();
+    const up=await fetch(SB_URL+"/storage/v1/object/bro-media/"+encodeURIComponent(name),{
+      method:"POST",
+      headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":file.type||"application/octet-stream","x-upsert":"false"},
+      body:file
+    });
+    if(!up.ok){const t=await up.text();throw new Error(up.status+" "+t)}
+    const media_url=SB_URL+"/storage/v1/object/public/bro-media/"+encodeURIComponent(name);
+    const caption=$("ruangText").value.trim();
+    await sendRuang((caption?caption+"\n":"")+"[media]"+media_url,null);
+  }catch(err){
+    setSync(false);
+    alert("Foto/video belum bisa terkirim. Coba lagi nanti.\n("+String(err.message||err).slice(0,160)+")");
+  }finally{
+    btns.forEach(b=>b.disabled=false);
+    status.classList.add("hidden"); status.textContent="";
+  }
+});
 $("btnTask").onclick=()=>{
   const title=$("tTitle").value.trim(); if(!title){alert("Isi tugasnya dulu.");return}
   const agent=$("tAgent").value;
