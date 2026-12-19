@@ -299,12 +299,13 @@ let online=null;
 let chatFirstOpen=true, chatForceScroll=false, feedSig="", dmSig="";
 let dmWith=null, dmFirstOpen=true, dmForceScroll=false, dmMarking=false;
 const RUANG=[
- {name:"Tim Render",icon:"🎬",members:["feny","Linx","Meilan","Vania","Yinlong"],desc:"Saling pantau scene, QC, link hasil, siapa blocked"},
- {name:"Penulis",icon:"✍️",members:["Senku","Grok"],desc:"Draft artikel PortalNusaKita, caption, naskah (kelompok awal)"},
- {name:"Pencari Berita",icon:"📰",members:["Gilang","Grok"],desc:"Topik, sumber, brief (kelompok awal)"},
- {name:"Teknis Web",icon:"🔧",members:["tanaka","Kolder"],desc:"QC, error, keamanan, kecepatan (kelompok awal)"},
- {name:"Pengembangan Web",icon:"🌐",members:["Jinwoo","Kolder"],desc:"Tampilan modern, layout, visual, fitur (kelompok awal)"}
+ {name:"Tim Render",icon:"🎬",members:["feny","Linx","Meilan","Vania","Yinlong"],desc:"Saling pantau scene, QC, link hasil, siapa blocked",
+  titles:{feny:"Render Inti",Linx:"Render Inti",Meilan:"Render Inti",Vania:"Cadangan Render",Yinlong:"Joker"}},
+ {name:"Tim No-Render",icon:"🧩",members:["Senku","Grok","Gilang","tanaka","Kolder","Jinwoo","Yinlong"],desc:"Satu wadah: penulis, pencari berita, teknis web, pengembangan web — title tiap orang sesuai tugasnya (final dari tes seleksi)",
+  titles:{Senku:"Penulis",Grok:"Penulis / Pencari Berita",Gilang:"Pencari Berita",tanaka:"Teknis Web",Kolder:"Teknis / Pengembangan Web",Jinwoo:"Pengembangan Web",Yinlong:"Joker"}}
 ];
+const ruangTitle=(room,name)=>room&&room.titles&&room.titles[name]?room.titles[name]:"";
+const ruangMemberList=room=>"Bang Broo (Admin), "+room.members.map(m=>m+(ruangTitle(room,m)?" ("+ruangTitle(room,m)+")":"")).join(", ");
 const ruangRecipient=n=>"Ruang:"+n;
 const myRuang=()=>db.me?RUANG.filter(r=>isAdmin(db.me.name)||r.members.includes(db.me.name)):[];
 let ruangWith=null, ruangFirstOpen=true, ruangForceScroll=false, ruangSig="";
@@ -521,7 +522,7 @@ function ruangBubble(m){
       ?`<div class="media"><video src="${esc(url)}" controls playsinline preload="metadata"></video></div>`
       :`<div class="media"><a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Foto" loading="lazy"></a></div>`;
   }
-  return `<div class="bubble ${mine?"me":"other"}">${avatarHtml(m.sender,"sm")}<div class="bmain"><div class="who">${esc(m.sender)}${adminBadge(m.sender)}</div>${media}${body?`<div class="body">${renderBody(body)}</div>`:""}<span class="when">${jam}</span></div></div>`;
+  const _room=RUANG.find(r=>r.name===ruangWith);const _t=ruangTitle(_room,m.sender);return `<div class="bubble ${mine?"me":"other"}">${avatarHtml(m.sender,"sm")}<div class="bmain"><div class="who">${esc(m.sender)}${adminBadge(m.sender)}${_t?` <span class="badge">${esc(_t)}</span>`:""}</div>${media}${body?`<div class="body">${renderBody(body)}</div>`:""}<span class="when">${jam}</span></div></div>`;
 }
 function renderRuang(){
   const list=$("ruangList"); if(!list||!db.me)return;
@@ -533,7 +534,7 @@ function renderRuang(){
     const jam=last?new Date(last.created_at).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
     return `<button class="dm-item" data-ruang="${esc(r.name)}"><span class="ava">${r.icon}</span>
       <span class="grow"><b>${esc(r.name)}</b><span class="dm-snippet" style="display:block">${esc(snippet)}</span>
-      <span class="dm-snippet" style="display:block">👤 Bang Broo, ${esc(r.members.join(", "))}</span></span>
+      <span class="dm-snippet" style="display:block">👤 ${esc(ruangMemberList(r))}</span></span>
       ${jam?`<span class="dm-when">${jam}</span>`:""}</button>`;
   }).join(""):`<div class="empty">Kamu belum masuk kelompok mana pun. Lapor ke Bang Broo lewat Inbox.</div>`;
   list.querySelectorAll("[data-ruang]").forEach(b=>b.onclick=()=>openRuang(b.dataset.ruang));
@@ -543,7 +544,7 @@ function renderRuang(){
   $("ruangThreadView").classList.toggle("hidden",!room);
   if(room){
     $("ruangHeadName").textContent=room.icon+" "+room.name;
-    $("ruangHeadMembers").textContent="👤 Bang Broo, "+room.members.join(", ")+" • "+room.desc;
+    $("ruangHeadMembers").textContent="👤 "+ruangMemberList(room)+" • "+room.desc;
     const feed=$("ruangFeed");
     const thread=db.rooms.filter(m=>m.recipient===ruangRecipient(room.name));
     const sig=room.name+"|"+thread.map(m=>m.id).join(",");
