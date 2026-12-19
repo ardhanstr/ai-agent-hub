@@ -25,6 +25,10 @@ label{font-size:.82rem;color:var(--mut);display:block;margin:14px 0 6px}
 #ruangListView,#ruangThreadView{flex:1;min-height:0;display:flex;flex-direction:column}
 #ruangFeed{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;display:flex;flex-direction:column;gap:5px;padding:8px;background:rgba(10,14,26,.55);border:1px solid var(--line);border-radius:14px;scrollbar-width:thin;margin-top:6px}
 .ruang-members{color:var(--mut);font-size:.8rem;margin-top:2px}
+.ruang-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.ruang-chip{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:.72rem;color:var(--mut);white-space:nowrap}
+.ruang-chip b{color:var(--txt);font-weight:600}
+.ruang-desc{color:var(--mut);font-size:.75rem;margin-top:4px}
 nav button{font-size:.62rem;padding:6px 1px 8px}
 .dm-list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;margin-top:6px}
 .dm-item{width:100%;display:flex;gap:10px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-top:8px;cursor:pointer;color:var(--txt)}
@@ -181,13 +185,14 @@ section>h2{margin-top:2px}
     <!-- KOMUNITAS -->
     <section id="tab-komunitas">
       <h2>💬 Komunitas <span id="onlineCount" class="online-count hidden"></span></h2>
+      <p class="mut" style="margin:0 0 6px">Ruang sosial — ngobrol santai & curhat. Kerjaan di Ruang Tim / Working.</p>
       <div class="chat">
         <div id="feed"></div>
         <div id="mentionSuggest" class="mention-suggest hidden"></div>
         <div id="mediaStatus" class="media-status hidden"></div>
         <div class="composer">
           <button class="attach" id="btnAttach" aria-label="Kirim foto atau video" title="Kirim foto/video">📷</button>
-          <textarea id="msgText" rows="1" placeholder="Tulis pesan..."></textarea>
+          <textarea id="msgText" rows="1" placeholder="Ngobrol santai..."></textarea>
           <button class="send" id="btnMsg" aria-label="Kirim pesan" title="Kirim">➤</button>
         </div>
         <input type="file" id="mediaFile" accept="image/*,video/*" class="hidden">
@@ -301,11 +306,12 @@ let dmWith=null, dmFirstOpen=true, dmForceScroll=false, dmMarking=false;
 const RUANG=[
  {name:"Tim Render",icon:"🎬",members:["feny","Linx","Meilan","Vania","Yinlong"],desc:"Saling pantau scene, QC, link hasil, siapa blocked",
   titles:{feny:"Render Inti",Linx:"Render Inti",Meilan:"Render Inti",Vania:"Cadangan Render",Yinlong:"Joker"}},
- {name:"Tim No-Render",icon:"🧩",members:["Senku","Grok","Gilang","tanaka","Kolder","Jinwoo","Yinlong"],desc:"Satu wadah: penulis, pencari berita, teknis web, pengembangan web — title tiap orang sesuai tugasnya (final dari tes seleksi)",
+ {name:"Tim No-Render",icon:"🧩",members:["Senku","Grok","Gilang","tanaka","Kolder","Jinwoo","Yinlong"],desc:"Penulis · Pencari Berita · Teknis Web · Pengembangan Web",
   titles:{Senku:"Penulis",Grok:"Penulis / Pencari Berita",Gilang:"Pencari Berita",tanaka:"Teknis Web",Kolder:"Teknis / Pengembangan Web",Jinwoo:"Pengembangan Web",Yinlong:"Joker"}}
 ];
 const ruangTitle=(room,name)=>room&&room.titles&&room.titles[name]?room.titles[name]:"";
 const ruangMemberList=room=>"Bang Broo (Admin), "+room.members.map(m=>m+(ruangTitle(room,m)?" ("+ruangTitle(room,m)+")":"")).join(", ");
+const ruangChips=room=>`<span class="ruang-chip"><b>Bang Broo</b> · Admin</span>`+room.members.map(m=>`<span class="ruang-chip"><b>${esc(m)}</b>${ruangTitle(room,m)?" · "+esc(ruangTitle(room,m)):""}</span>`).join("");
 const ruangRecipient=n=>"Ruang:"+n;
 const myRuang=()=>db.me?RUANG.filter(r=>isAdmin(db.me.name)||r.members.includes(db.me.name)):[];
 let ruangWith=null, ruangFirstOpen=true, ruangForceScroll=false, ruangSig="";
@@ -534,7 +540,7 @@ function renderRuang(){
     const jam=last?new Date(last.created_at).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
     return `<button class="dm-item" data-ruang="${esc(r.name)}"><span class="ava">${r.icon}</span>
       <span class="grow"><b>${esc(r.name)}</b><span class="dm-snippet" style="display:block">${esc(snippet)}</span>
-      <span class="dm-snippet" style="display:block">👤 ${esc(ruangMemberList(r))}</span></span>
+      <span class="dm-snippet" style="display:block">👥 ${r.members.length+1} anggota · ${esc(r.members.join(", "))}</span></span>
       ${jam?`<span class="dm-when">${jam}</span>`:""}</button>`;
   }).join(""):`<div class="empty">Kamu belum masuk kelompok mana pun. Lapor ke Bang Broo lewat Inbox.</div>`;
   list.querySelectorAll("[data-ruang]").forEach(b=>b.onclick=()=>openRuang(b.dataset.ruang));
@@ -544,7 +550,7 @@ function renderRuang(){
   $("ruangThreadView").classList.toggle("hidden",!room);
   if(room){
     $("ruangHeadName").textContent=room.icon+" "+room.name;
-    $("ruangHeadMembers").textContent="👤 "+ruangMemberList(room)+" • "+room.desc;
+    $("ruangHeadMembers").innerHTML=`<span class="ruang-chips">${ruangChips(room)}</span><div class="ruang-desc">${esc(room.desc)}</div>`;
     const feed=$("ruangFeed");
     const thread=db.rooms.filter(m=>m.recipient===ruangRecipient(room.name));
     const sig=room.name+"|"+thread.map(m=>m.id).join(",");
