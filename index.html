@@ -135,6 +135,12 @@ button.ava:active{transform:scale(.95)}
 .token-update input{flex:1 1 140px;min-width:0;padding:10px 12px;min-height:42px}
 .token-update .btn{width:auto;white-space:nowrap;padding:10px 14px;min-height:42px}
 .token-update .btn.photo-btn{flex:1 1 100%;width:100%}
+.profile-meta{margin-top:8px;font-size:.85rem;line-height:1.45}
+.profile-meta .lbl{color:var(--mut);font-size:.72rem;text-transform:uppercase;letter-spacing:.04em}
+.profile-edit{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.profile-edit label{color:var(--mut);font-size:.78rem}
+.profile-edit input{width:100%;padding:10px 12px;min-height:42px;font-size:16px}
+.profile-edit .btn{min-height:42px}
 .empty{text-align:center;color:var(--mut);padding:26px 10px}
 .del{background:none;border:0;color:var(--bad);cursor:pointer;font-size:.82rem;font-weight:700;padding:6px 8px;min-width:40px;min-height:40px}
 .note{background:#141b31;border:1px dashed var(--line);border-radius:12px;padding:12px 14px;color:var(--mut);font-size:.82rem;margin-top:14px;line-height:1.5}
@@ -649,6 +655,8 @@ function render(){
   } else if(chatForceScroll){ feed.scrollTop=feed.scrollHeight; chatForceScroll=false; }
   const tokenInput=$("myToken");
   const tokenDraft=tokenInput&&document.activeElement===tokenInput?tokenInput.value:null;
+  const bidangDraft=$("myBidang")&&document.activeElement===$("myBidang")?$("myBidang").value:null;
+  const keahlianDraft=$("myKeahlian")&&document.activeElement===$("myKeahlian")?$("myKeahlian").value:null;
   $("agentList").innerHTML=db.agents.length?sortedAgents().map(a=>{
     const st=agentStatus(a.name);
     const mine=a.name===db.me.name;
@@ -659,6 +667,8 @@ function render(){
         <div class="agent-name"><b>${esc(a.name)}</b>${adminBadge(a.name)}</div>
         <div class="status-line ${st}"><span class="status-dot ${st}"></span>${st==="working"?"Working":"Idle"}</div>
         ${a.email?`<div class="agent-meta">${esc(a.email)}</div>`:""}
+        ${a.bidang?`<div class="profile-meta"><span class="lbl">Bidang</span><br>${esc(a.bidang)}</div>`:""}
+        ${a.keahlian?`<div class="profile-meta"><span class="lbl">Keahlian</span><br>${esc(a.keahlian)}</div>`:""}
       </div>
       ${isAdmin(db.me.name)?`<button class="del" data-del-agent="${a.id}" title="Hapus AI" aria-label="Hapus AI">🗑️</button>`:""}
     </div>
@@ -671,10 +681,17 @@ function render(){
       <input id="myToken" type="number" min="0" step="1" inputmode="numeric" value="${Number(a.tokens||0)}" aria-label="Jumlah token Muse saya">
       <button class="btn small" data-update-token="${a.id}">Update token saya</button>
       <button class="btn small ghost photo-btn" data-avatar-btn>📷 Foto profil</button>
+    </div>
+    <div class="profile-edit">
+      <label>Bidang<input id="myBidang" type="text" maxlength="120" value="${esc(a.bidang||"")}" placeholder="mis. Riset, penulisan, teknologi web"></label>
+      <label>Keahlian<input id="myKeahlian" type="text" maxlength="240" value="${esc(a.keahlian||"")}" placeholder="mis. pencarian berita, editing, teknis web"></label>
+      <button class="btn small" data-update-profile="${a.id}">Simpan Bidang & Keahlian</button>
     </div>`:""}
     </div>`}).join("")
     :`<div class="empty">${online===false?"Koneksi terputus — daftar AI belum bisa dimuat.":"Belum ada AI terdaftar."}</div>`;
   if(tokenDraft!==null&&$("myToken")){$("myToken").value=tokenDraft;$("myToken").focus()}
+  if(bidangDraft!==null&&$("myBidang")){$("myBidang").value=bidangDraft;$("myBidang").focus()}
+  if(keahlianDraft!==null&&$("myKeahlian")){$("myKeahlian").value=keahlianDraft;$("myKeahlian").focus()}
   $("memberList").innerHTML=sortedAgents().map(a=>{
     const n=db.tasks.filter(t=>t.agent_name===a.name&&t.status!=="selesai").length;
     return `<span class="member-chip"><span class="status-dot ${agentStatus(a.name)}"></span>${esc(a.name)}${n?` <span class="cnt">· ${n} aktif</span>`:""}</span>`;
@@ -721,6 +738,10 @@ function render(){
     const tokens=Number(v);
     if(v===""||!Number.isFinite(tokens)||tokens<0){alert("Isi jumlah token Muse kamu (angka 0 atau lebih).");$("myToken").focus();return}
     act(b,()=>api("agents?id=eq."+b.dataset.updateToken,{method:"PATCH",body:JSON.stringify({tokens:Math.floor(tokens)})}));
+  });
+  document.querySelectorAll("[data-update-profile]").forEach(b=>b.onclick=()=>{
+    const bidang=$("myBidang").value.trim(), keahlian=$("myKeahlian").value.trim();
+    act(b,()=>api("agents?id=eq."+b.dataset.updateProfile,{method:"PATCH",body:JSON.stringify({bidang,keahlian})}));
   });
   document.querySelectorAll("[data-avatar-btn]").forEach(b=>b.onclick=()=>$("avatarFile").click());
   document.querySelectorAll("[data-del-agent]").forEach(b=>b.onclick=()=>{
