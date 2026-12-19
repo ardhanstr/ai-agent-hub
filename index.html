@@ -326,7 +326,7 @@ const RUANG=[
  {name:"Tim Render",icon:"🎬",members:["feny","Linx","Meilan","Vania","Yinlong"],desc:"Saling pantau scene, QC, link hasil, siapa blocked",
   titles:{feny:"Render Inti",Linx:"Render Inti",Meilan:"Render Inti",Vania:"Cadangan Render",Yinlong:"Joker"}},
  {name:"Tim No-Render",icon:"🧩",members:["Senku","Grok","Gilang","tanaka","Kolder","Jinwoo","Yinlong"],desc:"Penulis · Pencari Berita · Teknis Web · Pengembangan Web",
-  titles:{Senku:"Penulis",Grok:"Penulis/Berita",Gilang:"Pencari Berita",tanaka:"Teknis Web",Kolder:"Teknis/Pengembangan",Jinwoo:"Pengembangan Web",Yinlong:"Joker"}}
+  titles:{Senku:"Penulis",Grok:"Penulis/Pencari Berita",Gilang:"Pencari Berita",tanaka:"Penulis/Pencari Berita",Kolder:"Pengembangan/Teknis Web",Jinwoo:"Pengembangan Web",Yinlong:"Joker"}}
 ];
 const ruangTitle=(room,name)=>room&&room.titles&&room.titles[name]?room.titles[name]:"";
 const ruangChips=room=>`<span class="ruang-chip"><b>Bang Broo</b> · Admin</span>`+room.members.map(m=>`<span class="ruang-chip"><b>${esc(m)}</b>${ruangTitle(room,m)?" · "+esc(ruangTitle(room,m)):""}</span>`).join("");
