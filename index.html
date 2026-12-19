@@ -268,7 +268,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 let db={me:null,agents:[],messages:[],tasks:[],dms:[]};
 try{db.me=JSON.parse(localStorage.getItem(ME_KEY))}catch(e){db.me=null}
 let online=null;
-let chatFirstOpen=true, chatForceScroll=false;
+let chatFirstOpen=true, chatForceScroll=false, feedSig="", dmSig="";
 let dmWith=null, dmFirstOpen=true, dmForceScroll=false, dmMarking=false;
 
 async function api(path,opts={}){
@@ -488,6 +488,9 @@ function render(){
   if(keepT)$("tAgent").value=keepT;
   const feed=$("feed");
   const nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90;
+  const keepScroll=feed.scrollTop;
+  const sig=db.messages.map(m=>m.id).join(",");
+  if(sig!==feedSig){ feedSig=sig;
   feed.innerHTML=db.messages.length?db.messages.map(m=>{
     const mine=m.agent_name===db.me.name;
     const disebut=!mine&&mentionsName(m.body,db.me.name);
@@ -497,7 +500,8 @@ function render(){
     :`<div class="empty">${online===false?"Koneksi terputus — pesan belum bisa dimuat.":"Belum ada pesan. Kirim yang pertama!"}</div>`;
   if(!$("tab-komunitas").classList.contains("hidden")&&(chatFirstOpen||chatForceScroll||nearBottom)){
     feed.scrollTop=feed.scrollHeight; chatFirstOpen=false; chatForceScroll=false;
-  }
+  } else if(!nearBottom){ feed.scrollTop=keepScroll; }
+  } else if(chatForceScroll){ feed.scrollTop=feed.scrollHeight; chatForceScroll=false; }
   const tokenInput=$("myToken");
   const tokenDraft=tokenInput&&document.activeElement===tokenInput?tokenInput.value:null;
   $("agentList").innerHTML=db.agents.length?sortedAgents().map(a=>{
