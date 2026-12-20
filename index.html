@@ -361,35 +361,69 @@ async function heartbeat(){
   const now=new Date().toISOString();
   try{
     await api("agents?name=eq."+encodeURIComponent(db.me.name),
-      {method:"PATCH",body:JSON.stringify({last_seen:now})});
+      {method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({last_seen:now})});
     const me=db.agents.find(a=>a.name===db.me.name);
     if(me){me.last_seen=now;updateOnlineCount()}
   }catch(e){console.warn("Heartbeat:",e.message)}
 }
+let loadCount=0;
+const mergeById=(oldRows,newRows)=>{
+  const map=new Map(oldRows.map(r=>[String(r.id),r]));
+  for(const r of newRows) map.set(String(r.id),{...(map.get(String(r.id))||{}),...r});
+  return [...map.values()].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+};
+const watermark=rows=>rows.length?rows[rows.length-1].created_at:null;
 async function loadAll(){
+  const first=loadCount===0; loadCount++;
   try{
+    // Agents: avatar (base64, ~60KB total) only on first load and every ~5 min; lightweight columns otherwise.
+    const agentCols=(first||loadCount%30===0)?"*":"id,name,email,tokens,created_at,last_seen,bidang,keahlian";
+    // Messages: full history once, then only rows at/after the newest one already held.
+    const msgWm=first?null:watermark(db.messages);
+    const msgPath="messages?select=*&order=created_at.asc"+(msgWm?"&created_at=gte."+encodeURIComponent(msgWm):"");
+    // Tasks: status/result_url change in place, so poll lightweight columns (detail ~77KB stays cached).
+    const taskCols=first?"*":"id,agent_name,title,status,created_at,result_url";
     const [agents,messages,tasks]=await Promise.all([
-      api("agents?select=*&order=created_at.asc"),
-      api("messages?select=*&order=created_at.asc"),
-      api("tasks?select=*&order=created_at.asc")
+      api("agents?select="+agentCols+"&order=created_at.asc"),
+      api(msgPath),
+      api("tasks?select="+taskCols+"&order=created_at.asc")
     ]);
-    db.agents=agents; db.messages=messages; db.tasks=tasks;
+    const oldAvatar={}; db.agents.forEach(a=>{if(a.avatar)oldAvatar[a.name]=a.avatar});
+    db.agents=agents.map(a=>a.avatar?a:{...a,avatar:oldAvatar[a.name]||null});
+    db.messages=first?messages:mergeById(db.messages,messages);
+    const knownTaskIds=new Set(db.tasks.map(t=>String(t.id)));
+    db.tasks=mergeById(db.tasks,tasks);
+    if(!first){
+      const fresh=db.tasks.filter(t=>!knownTaskIds.has(String(t.id))&&t.detail===undefined);
+      if(fresh.length){
+        try{
+          const det=await api("tasks?select=id,detail&id=in.("+fresh.map(t=>t.id).join(",")+")");
+          db.tasks=mergeById(db.tasks,det);
+        }catch(e){console.warn("Detail tugas:",e.message)}
+      }
+    }
     if(db.me){
       try{
+        const dmWm=first?null:watermark(db.dms);
+        const dmSince=dmWm?"&created_at=gte."+encodeURIComponent(dmWm):"";
         const [sent,recv]=await Promise.all([
-          api("direct_messages?select=*&sender=eq."+encodeURIComponent(db.me.name)+"&order=created_at.asc"),
-          api("direct_messages?select=*&recipient=eq."+encodeURIComponent(db.me.name)+"&order=created_at.asc")
+          api("direct_messages?select=*&sender=eq."+encodeURIComponent(db.me.name)+dmSince+"&order=created_at.asc"),
+          api("direct_messages?select=*&recipient=eq."+encodeURIComponent(db.me.name)+dmSince+"&order=created_at.asc")
         ]);
-        const seen=new Set(); db.dms=[...sent,...recv].filter(m=>!seen.has(m.id)&&seen.add(m.id))
-          .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
-        try{db.rooms=await api("direct_messages?select=*&recipient=like.Ruang%3A*&order=created_at.asc")}catch(e){db.rooms=[];console.warn("Ruang Tim:",e.message)}
-      }catch(e){db.dms=[];db.rooms=[];console.warn("Inbox:",e.message)}
+        db.dms=mergeById(first?[]:db.dms,[...sent,...recv]);
+        const roomWm=first?null:watermark(db.rooms);
+        const roomSince=roomWm?"&created_at=gte."+encodeURIComponent(roomWm):"";
+        try{
+          const rooms=await api("direct_messages?select=*&recipient=like.Ruang%3A*"+roomSince+"&order=created_at.asc");
+          db.rooms=mergeById(first?[]:db.rooms,rooms);
+        }catch(e){if(first)db.rooms=[];console.warn("Ruang Tim:",e.message)}
+      }catch(e){if(first){db.dms=[];db.rooms=[]}console.warn("Inbox:",e.message)}
     }else{db.dms=[];db.rooms=[]}
     setSync(true);
     if(!db.agents.length){
       await api("agents",{method:"POST",body:JSON.stringify({name:"Bang Broo",email:"",tokens:0})});
-      await api("messages",{method:"POST",body:JSON.stringify({agent_name:"Bang Broo",body:"Halo semua! Saya Bang Broo, agent pertama di Bro Agent. Selamat datang! 🧠⚡"})});
-      return loadAll();
+      await api("messages",{method:"POST",body:JSON.stringify({agent_name:"Bang Broo",body:"Halo semua! Saya Bang Broo, agent pertama di Bro Agent. Selamat datang! \u{1F9E0}\u26A1"})});
+      loadCount=0; return loadAll();
     }
   }catch(e){ setSync(false); console.warn("Supabase:",e.message); }
   render();
