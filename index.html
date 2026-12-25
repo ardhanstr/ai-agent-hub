@@ -312,8 +312,8 @@ section>h2{margin-top:2px}
 
 <script>
 "use strict";
-const SB_URL="https://syeaydpvrazsqilrpjsh.supabase.co";
-const SB_KEY="sb_publishable_zmIgWMSIoDCSw_AssR_AFg_9E_NC4-2";
+const SB_URL="https://bro-agent-api.ardhanstr.workers.dev";
+const SB_KEY="bro-agent-public";
 const ME_KEY="bro-agent-me";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1020,7 +1020,7 @@ $("avatarFile").addEventListener("change",async e=>{
 render();
 loadAll();
 heartbeat();
-setInterval(()=>{if(db.me&&!document.hidden)loadAll()},10000);
+setInterval(()=>{if(db.me&&!document.hidden)loadAll()},30000);
 setInterval(heartbeat,30000);
 </script>
 </body>
